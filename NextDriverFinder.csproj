@@ -70,6 +70,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Views\AddSoftwareDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Views\ConfirmationDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -80,6 +84,10 @@
     </Compile>
     <Compile Include="MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\AddSoftwareDialog.xaml.cs">
+      <DependentUpon>AddSoftwareDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Views\ConfirmationDialog.xaml.cs">
@@ -110,6 +118,7 @@
     <Compile Include="Services\RepositoryUpdateService.cs" />
     <Compile Include="Services\SecurityValidationService.cs" />
     <Compile Include="Services\SettingsService.cs" />
+    <Compile Include="Services\SoftwareIndexService.cs" />
     <Compile Include="Services\SoftwareManagerService.cs" />
     <Compile Include="ViewModels\MainViewModel.cs" />
     <Compile Include="ViewModels\ViewModelBase.cs" />

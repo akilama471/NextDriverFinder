@@ -1,0 +1,61 @@
+<Window x:Class="NextDriverFinder.Views.AddSoftwareDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add Software to Catalog (programs/)" Height="470" Width="620"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Register Program from 'programs' Directory" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentHoverBrush}" Margin="0,0,0,12"/>
+
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="Executable File (*.exe, *.msi inside programs/)" Foreground="{StaticResource TextSecondaryBrush}"/>
+            <Grid Margin="0,4,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="PathBox" IsReadOnly="True"/>
+                <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" Click="Browse_Click"/>
+            </Grid>
+
+            <TextBlock Text="Program Name" Foreground="{StaticResource TextSecondaryBrush}"/>
+            <TextBox x:Name="NameBox" Margin="0,4,0,10"/>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Category (Catalog)" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <ComboBox x:Name="CategoryBox" Margin="0,4,0,0">
+                        <ComboBoxItem Content="Utilities" IsSelected="True"/>
+                        <ComboBoxItem Content="System Runtimes"/>
+                        <ComboBoxItem Content="Browsers"/>
+                        <ComboBoxItem Content="Archivers"/>
+                        <ComboBoxItem Content="Multimedia"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                    <TextBlock Text="Silent Args (optional, must match allowlist)" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBox x:Name="ArgsBox" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock x:Name="MetaText" Text="Select an .exe or .msi inside the programs folder to inspect metadata &amp; signature." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Cancel" Width="100" Margin="0,0,10,0" Style="{StaticResource SecondaryButtonStyle}" Click="Cancel_Click" IsCancel="True"/>
+            <Button x:Name="SaveBtn" Content="Add to software.sqlite" Width="180" Style="{StaticResource PrimaryButtonStyle}" Click="Save_Click" IsEnabled="False"/>
+        </StackPanel>
+    </Grid>
+</Window>

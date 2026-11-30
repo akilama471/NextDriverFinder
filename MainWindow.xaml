@@ -272,6 +272,8 @@
                         <DockPanel Margin="0,0,0,12">
                             <TextBlock Text="Discovered Software Packages (Explicit consent required; none auto-selected)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Add Program (programs/)" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AddSoftwareCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Rebuild Software DB" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RebuildSoftwareDbCommand}" Margin="0,0,8,0"/>
                                 <Button Content="Refresh List" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ScanSoftwareCommand}" Margin="0,0,8,0"/>
                                 <Button Content="Install Selected Software" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedSoftwareCommand}"/>
                             </StackPanel>

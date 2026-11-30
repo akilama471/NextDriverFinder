@@ -83,6 +83,8 @@ namespace NextDriverFinder.ViewModels
             SelectAllActionableDriversCommand = new RelayCommand(_ => SelectAllActionableDrivers(), _ => Devices.Any(d => d.RecommendedDriver != null && d.Status != DeviceDriverStatus.UpToDate));
             ClearDriverSelectionCommand = new RelayCommand(_ => ClearDriverSelection(), _ => Devices.Any(d => d.IsSelectedForInstall));
             ScanSoftwareCommand = new AsyncRelayCommand(_ => LoadSoftwareAsync(), _ => !IsBusy);
+            RebuildSoftwareDbCommand = new AsyncRelayCommand(_ => RebuildSoftwareDbAsync(), _ => !IsBusy);
+            AddSoftwareCommand = new AsyncRelayCommand(_ => AddSoftwareAsync(), _ => !IsBusy);
             InstallSelectedSoftwareCommand = new AsyncRelayCommand(_ => InstallSelectedSoftwareAsync(), _ => SoftwarePackages.Any(s => s.IsSelected) && !IsBusy);
             SearchOnlineCommand = new AsyncRelayCommand(_ => SearchOnlineAsync(), _ => SelectedDevice != null && !IsBusy);
             OpenOnlineUrlCommand = new RelayCommand(p => OpenUrl(p as OnlineDriverResult));
@@ -241,6 +243,8 @@ namespace NextDriverFinder.ViewModels
         public ICommand SelectAllActionableDriversCommand { get; }
         public ICommand ClearDriverSelectionCommand { get; }
         public ICommand ScanSoftwareCommand { get; }
+        public ICommand RebuildSoftwareDbCommand { get; }
+        public ICommand AddSoftwareCommand { get; }
         public ICommand InstallSelectedSoftwareCommand { get; }
         public ICommand SearchOnlineCommand { get; }
         public ICommand OpenOnlineUrlCommand { get; }
@@ -535,6 +539,42 @@ namespace NextDriverFinder.ViewModels
             SoftwarePackages.Clear();
             foreach (var p in list) SoftwarePackages.Add(p);
             OnPropertyChanged(nameof(SoftwareCount));
+        }
+
+        private async Task RebuildSoftwareDbAsync()
+        {
+            IsBusy = true;
+            StatusMessage = "Rebuilding index\\software.sqlite from programs directory...";
+            try
+            {
+                var list = await _softwareService.RebuildDatabaseAsync(Settings.RepositoryRoot);
+                SoftwarePackages.Clear();
+                foreach (var p in list) SoftwarePackages.Add(p);
+                OnPropertyChanged(nameof(SoftwareCount));
+                StatusMessage = $"Rebuilt software.sqlite with {list.Count} program(s).";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task AddSoftwareAsync()
+        {
+            var dlg = new AddSoftwareDialog(Settings.RepositoryRoot, _softwareService.IndexService);
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true || dlg.ResultPackage == null) return;
+
+            try
+            {
+                _softwareService.IndexService.AddOrUpdateProgram(Settings.RepositoryRoot, dlg.ResultPackage);
+                await LoadSoftwareAsync();
+                StatusMessage = $"Added '{dlg.ResultPackage.Name}' to index\\software.sqlite.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Add Program Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private async Task InstallSelectedSoftwareAsync()

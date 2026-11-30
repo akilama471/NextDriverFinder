@@ -192,5 +192,35 @@ INSERT INTO Usable VALUES (X'0102', X'BB01', '10.0x64', NULL, NULL, 3.0, 3.0);
             var matcher = new DriverMatchingService(new DriverIndexService());
             await matcher.MatchDevicesAsync(devices, osInfo, @"D:\DriverPack");
         }
+
+        [TestMethod]
+        public async Task SoftwareIndex_AutoCreatesReadsAndEnforcesProgramsDir()
+        {
+            string repoRoot = Path.Combine(_tempDir, "SwRepo");
+            string programsDir = Path.Combine(repoRoot, "programs");
+            Directory.CreateDirectory(programsDir);
+
+            string dummyExe = Path.Combine(programsDir, "MyTool.exe");
+            string dummyMsi = Path.Combine(programsDir, "MySetup.msi");
+            File.WriteAllText(dummyExe, "dummy exe");
+            File.WriteAllText(dummyMsi, "dummy msi");
+
+            var svc = new SoftwareIndexService(new DriverIndexService(), new SecurityValidationService());
+            var loaded = await svc.LoadOrCreateAsync(repoRoot);
+
+            string dbPath = Path.Combine(repoRoot, "index", "software.sqlite");
+            Assert.IsTrue(File.Exists(dbPath), "software.sqlite should be auto-created in index/.");
+            Assert.AreEqual(2, loaded.Count);
+
+            // Second load reads from existing software.sqlite
+            var loadedAgain = await svc.LoadOrCreateAsync(repoRoot);
+            Assert.AreEqual(2, loadedAgain.Count);
+
+            // Adding a file outside programs/ must be rejected
+            string outsideExe = Path.Combine(_tempDir, "Outside.exe");
+            File.WriteAllText(outsideExe, "outside");
+            Assert.ThrowsException<InvalidOperationException>(() =>
+                svc.AddOrUpdateProgram(repoRoot, new SoftwarePackage { Name = "Outside", FileName = "Outside.exe", PackagePath = outsideExe }));
+        }
     }
 }
