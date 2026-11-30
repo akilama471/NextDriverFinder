@@ -79,6 +79,9 @@ namespace NextDriverFinder.ViewModels
             CancelOperationCommand = new RelayCommand(_ => CancelCurrentOperation(), _ => IsBusy);
             InstallSingleDriverCommand = new AsyncRelayCommand(_ => InstallSingleDriverAsync(), _ => SelectedDevice?.RecommendedDriver != null && !IsBusy);
             InstallSelectedDriversCommand = new AsyncRelayCommand(_ => InstallSelectedDriversAsync(), _ => Devices.Any(d => d.IsSelectedForInstall && d.RecommendedDriver != null) && !IsBusy);
+            RetryFailedDriversCommand = new AsyncRelayCommand(_ => RetryFailedDriversAsync(), _ => FailedDrivers.Count > 0 && !IsBusy);
+            SelectAllActionableDriversCommand = new RelayCommand(_ => SelectAllActionableDrivers(), _ => Devices.Any(d => d.RecommendedDriver != null && d.Status != DeviceDriverStatus.UpToDate));
+            ClearDriverSelectionCommand = new RelayCommand(_ => ClearDriverSelection(), _ => Devices.Any(d => d.IsSelectedForInstall));
             ScanSoftwareCommand = new AsyncRelayCommand(_ => LoadSoftwareAsync(), _ => !IsBusy);
             InstallSelectedSoftwareCommand = new AsyncRelayCommand(_ => InstallSelectedSoftwareAsync(), _ => SoftwarePackages.Any(s => s.IsSelected) && !IsBusy);
             SearchOnlineCommand = new AsyncRelayCommand(_ => SearchOnlineAsync(), _ => SelectedDevice != null && !IsBusy);
@@ -110,6 +113,9 @@ namespace NextDriverFinder.ViewModels
         public ObservableCollection<BackupPackageInfo> Backups { get; } = new ObservableCollection<BackupPackageInfo>();
         public ObservableCollection<InstallationRecord> InstallationHistory { get; } = new ObservableCollection<InstallationRecord>();
         public ObservableCollection<LogEntry> Logs { get; } = new ObservableCollection<LogEntry>();
+        public List<DeviceInfo> FailedDrivers { get; } = new List<DeviceInfo>();
+        public int FailedDriversCount => FailedDrivers.Count;
+        public bool HasFailedDrivers => FailedDrivers.Count > 0;
 
         public List<string> CategoryFilters { get; } = new List<string>
         {
@@ -231,6 +237,9 @@ namespace NextDriverFinder.ViewModels
         public ICommand CancelOperationCommand { get; }
         public ICommand InstallSingleDriverCommand { get; }
         public ICommand InstallSelectedDriversCommand { get; }
+        public ICommand RetryFailedDriversCommand { get; }
+        public ICommand SelectAllActionableDriversCommand { get; }
+        public ICommand ClearDriverSelectionCommand { get; }
         public ICommand ScanSoftwareCommand { get; }
         public ICommand InstallSelectedSoftwareCommand { get; }
         public ICommand SearchOnlineCommand { get; }
@@ -409,15 +418,48 @@ namespace NextDriverFinder.ViewModels
             }
         }
 
+        private void SelectAllActionableDrivers()
+        {
+            foreach (var d in Devices)
+            {
+                if (d.RecommendedDriver != null && d.Status != DeviceDriverStatus.UpToDate)
+                    d.IsSelectedForInstall = true;
+            }
+            OnPropertyChanged(nameof(PendingInstallCount));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void ClearDriverSelection()
+        {
+            foreach (var d in Devices)
+                d.IsSelectedForInstall = false;
+            OnPropertyChanged(nameof(PendingInstallCount));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
         private async Task InstallSelectedDriversAsync()
         {
             var selected = Devices.Where(d => d.IsSelectedForInstall && d.RecommendedDriver != null).ToList();
             if (selected.Count == 0) return;
 
+            await ExecuteBulkDriverInstallAsync(selected, "Confirm Bulk Driver Installation", $"Install {selected.Count} Drivers");
+        }
+
+        private async Task RetryFailedDriversAsync()
+        {
+            if (FailedDrivers.Count == 0) return;
+            var toRetry = FailedDrivers.Where(d => d.RecommendedDriver != null).ToList();
+            if (toRetry.Count == 0) return;
+
+            await ExecuteBulkDriverInstallAsync(toRetry, "Confirm Retry Failed Drivers", $"Retry {toRetry.Count} Failed Driver(s)");
+        }
+
+        private async Task ExecuteBulkDriverInstallAsync(List<DeviceInfo> targets, string dialogTitle, string confirmLabel)
+        {
             var sb = new StringBuilder();
-            sb.AppendLine($"Selected Drivers ({selected.Count}):");
+            sb.AppendLine($"Selected Drivers ({targets.Count}):");
             sb.AppendLine(new string('-', 55));
-            foreach (var d in selected)
+            foreach (var d in targets)
             {
                 sb.AppendLine($"• {d.Name}");
                 sb.AppendLine($"  HWID: {d.PrimaryHardwareId}");
@@ -425,10 +467,10 @@ namespace NextDriverFinder.ViewModels
             }
 
             var dlg = new ConfirmationDialog(
-                "Confirm Bulk Driver Installation",
+                dialogTitle,
                 "Each package will be individually extracted, verified with WinVerifyTrust/catalog checks, and installed via PnPUtil.",
                 sb.ToString(),
-                $"Install {selected.Count} Drivers");
+                confirmLabel);
 
             if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
             if (dlg.ShowDialog() != true) return;
@@ -437,14 +479,16 @@ namespace NextDriverFinder.ViewModels
             IsBusy = true;
             int succeeded = 0, failed = 0;
             bool anyReboot = false;
+            var newlyFailed = new List<DeviceInfo>();
+            var reportLines = new StringBuilder();
 
             try
             {
-                for (int i = 0; i < selected.Count; i++)
+                for (int i = 0; i < targets.Count; i++)
                 {
                     if (_installCts.IsCancellationRequested) break;
-                    var dev = selected[i];
-                    StatusMessage = $"Installing ({i + 1}/{selected.Count}): {dev.Name}...";
+                    var dev = targets[i];
+                    StatusMessage = $"Installing ({i + 1}/{targets.Count}): {dev.Name}...";
                     var rec = await _installService.PrepareAndInstallDriverAsync(dev, dev.RecommendedDriver, OsInfo, Settings.BlockUnsignedDrivers, _installCts.Token);
                     InstallationHistory.Insert(0, rec);
                     if (rec.Success)
@@ -452,17 +496,32 @@ namespace NextDriverFinder.ViewModels
                         succeeded++;
                         dev.Status = DeviceDriverStatus.UpToDate;
                         dev.IsSelectedForInstall = false;
+                        reportLines.AppendLine($"[OK] {dev.Name} (Exit {rec.ExitCode})");
                     }
                     else
                     {
                         failed++;
+                        newlyFailed.Add(dev);
+                        reportLines.AppendLine($"[FAILED] {dev.Name}: {rec.OutputSummary}");
                     }
                     if (rec.RebootRequired) anyReboot = true;
                 }
 
+                FailedDrivers.Clear();
+                FailedDrivers.AddRange(newlyFailed);
+                OnPropertyChanged(nameof(FailedDriversCount));
+                OnPropertyChanged(nameof(HasFailedDrivers));
+
                 RaiseDashboardCounters();
                 DevicesView.Refresh();
-                StatusMessage = $"Bulk installation finished: {succeeded} succeeded, {failed} failed." + (anyReboot ? " Reboot required." : "");
+                string summary = $"Bulk installation finished: {succeeded} succeeded, {failed} failed." + (anyReboot ? " Reboot required." : "");
+                StatusMessage = summary;
+
+                MessageBox.Show(
+                    $"{summary}\n\n{reportLines}",
+                    "Bulk Installation Summary Report",
+                    MessageBoxButton.OK,
+                    failed > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
             }
             finally
             {

@@ -156,11 +156,12 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                            <TextBox Width="260" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
-                                     Background="{StaticResource BgCardBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            <TextBox Width="240" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="Search by device name, manufacturer, HWID, or INF"/>
-                            <ComboBox Width="170" Margin="10,0,0,0" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}"/>
-                            <ComboBox Width="210" Margin="10,0,0,0" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                            <ComboBox Width="160" Margin="10,0,0,0" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}"/>
+                            <ComboBox Width="200" Margin="10,0,0,0" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                            <Button Content="Select Actionable" Style="{StaticResource SecondaryButtonStyle}" Margin="10,0,0,0" Command="{Binding SelectAllActionableDriversCommand}"/>
+                            <Button Content="Clear" Style="{StaticResource SecondaryButtonStyle}" Margin="6,0,0,0" Command="{Binding ClearDriverSelectionCommand}"/>
                         </StackPanel>
 
                         <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
@@ -209,7 +210,13 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Matched Offline Drivers &amp; Alternatives (select checkboxes for bulk installation)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                        <DockPanel Margin="0,0,0,10">
+                            <TextBlock Text="Matched Offline Drivers &amp; Alternatives (select checkboxes for bulk installation)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Select All Actionable" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectAllActionableDriversCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Clear Selection" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ClearDriverSelectionCommand}"/>
+                            </StackPanel>
+                        </DockPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
                             <DataGrid.Columns>
                                 <DataGridCheckBoxColumn Header="Install" Binding="{Binding IsSelectedForInstall, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
@@ -234,6 +241,8 @@
                                 <TextBlock Text="• Unsigned or tampered packages are blocked by default. Windows will never be restarted automatically." TextWrapping="Wrap" Margin="0,2"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button Content="Install Selected Drivers (Confirm)" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedDriversCommand}" Margin="0,0,10,0"/>
+                                    <Button Content="{Binding FailedDriversCount}" ContentStringFormat="Retry Failed ({0})" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RetryFailedDriversCommand}" Margin="0,0,10,0"/>
+                                    <Button Content="Select All Actionable" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectAllActionableDriversCommand}" Margin="0,0,10,0"/>
                                     <Button Content="Cancel Active Install" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelOperationCommand}"/>
                                 </StackPanel>
                             </StackPanel>
