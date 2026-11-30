@@ -73,6 +73,11 @@ namespace NextDriverFinder.Models
             get => _actualSha256;
             set { _actualSha256 = value; OnPropertyChanged(); }
         }
+
+        [Newtonsoft.Json.JsonIgnore]
+        public System.Threading.CancellationTokenSource CancellationSource { get; set; }
+        [Newtonsoft.Json.JsonIgnore]
+        public bool PauseRequested { get; set; }
     }
 
     public class OnlineDriverResult

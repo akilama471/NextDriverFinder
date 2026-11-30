@@ -325,6 +325,23 @@
                             <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="100" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120" IsReadOnly="True"/>
                             <DataGridTextColumn Header="SHA-256" Binding="{Binding ActualSha256}" Width="*" IsReadOnly="True"/>
+                            <DataGridTemplateColumn Header="Actions" Width="220">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Pause" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Content="Resume/Retry" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.ResumeDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Content="Cancel" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3"
+                                                    Command="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>

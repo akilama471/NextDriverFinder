@@ -83,6 +83,9 @@ namespace NextDriverFinder.ViewModels
             SearchOnlineCommand = new AsyncRelayCommand(_ => SearchOnlineAsync(), _ => SelectedDevice != null && !IsBusy);
             OpenOnlineUrlCommand = new RelayCommand(p => OpenUrl(p as OnlineDriverResult));
             QueueDownloadCommand = new AsyncRelayCommand(p => QueueAndDownloadAsync(p as OnlineDriverResult));
+            PauseDownloadCommand = new RelayCommand(p => PauseDownload(p as DownloadItem));
+            ResumeDownloadCommand = new AsyncRelayCommand(p => ResumeOrRetryDownloadAsync(p as DownloadItem, resume: true));
+            CancelDownloadCommand = new RelayCommand(p => CancelDownload(p as DownloadItem));
             CreateBackupCommand = new AsyncRelayCommand(_ => CreateBackupAsync(), _ => !IsBusy);
             RestoreBackupCommand = new AsyncRelayCommand(_ => RestoreSelectedBackupAsync(), _ => SelectedBackup != null && !IsBusy);
             RefreshRepoCommand = new AsyncRelayCommand(_ => RefreshRepositoryAsync());
@@ -212,6 +215,9 @@ namespace NextDriverFinder.ViewModels
         public ICommand SearchOnlineCommand { get; }
         public ICommand OpenOnlineUrlCommand { get; }
         public ICommand QueueDownloadCommand { get; }
+        public ICommand PauseDownloadCommand { get; }
+        public ICommand ResumeDownloadCommand { get; }
+        public ICommand CancelDownloadCommand { get; }
         public ICommand CreateBackupCommand { get; }
         public ICommand RestoreBackupCommand { get; }
         public ICommand RefreshRepoCommand { get; }
@@ -486,9 +492,41 @@ namespace NextDriverFinder.ViewModels
             };
             Downloads.Insert(0, item);
             SelectedSection = "Download Manager";
+            await ExecuteDownloadAsync(item, resume: false);
+        }
 
-            await _downloadService.DownloadAsync(item, _ => OnPropertyChanged(nameof(Downloads)));
-            if (item.Status == DownloadStatus.Completed)
+        private void PauseDownload(DownloadItem item)
+        {
+            if (item == null || item.Status != DownloadStatus.Downloading) return;
+            item.PauseRequested = true;
+            item.CancellationSource?.Cancel();
+        }
+
+        private void CancelDownload(DownloadItem item)
+        {
+            if (item == null) return;
+            item.PauseRequested = false;
+            item.CancellationSource?.Cancel();
+        }
+
+        private async Task ResumeOrRetryDownloadAsync(DownloadItem item, bool resume)
+        {
+            if (item == null || item.Status == DownloadStatus.Downloading) return;
+            await ExecuteDownloadAsync(item, resume);
+        }
+
+        private async Task ExecuteDownloadAsync(DownloadItem item, bool resume)
+        {
+            item.PauseRequested = false;
+            item.CancellationSource = new CancellationTokenSource();
+            await _downloadService.DownloadAsync(item, null, resume, item.CancellationSource.Token);
+
+            if (item.Status == DownloadStatus.Cancelled && item.PauseRequested)
+            {
+                item.Status = DownloadStatus.Paused;
+                item.ErrorMessage = "Paused by user.";
+            }
+            else if (item.Status == DownloadStatus.Completed)
             {
                 var ingest = await _repoUpdateService.IngestDownloadedPackageAsync(item.DestinationPath, Settings, OsInfo);
                 StatusMessage = ingest.Summary;
