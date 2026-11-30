@@ -231,6 +231,20 @@ INSERT INTO Usable VALUES (X'0102', X'BB01', '10.0x64', NULL, NULL, 3.0, 3.0);
             File.WriteAllText(outsideExe, "outside");
             Assert.ThrowsException<InvalidOperationException>(() =>
                 svc.AddOrUpdateProgram(repoRoot, new SoftwarePackage { Name = "Outside", FileName = "Outside.exe", PackagePath = outsideExe }));
+
+            // Multi-OS compatibility and record editing
+            var pkgToEdit = healed[0];
+            pkgToEdit.Name = "UpdatedTool";
+            pkgToEdit.SupportedOs = new List<string> { "Windows 10", "Windows 11" };
+            svc.AddOrUpdateProgram(repoRoot, pkgToEdit);
+
+            var afterEdit = await svc.LoadOrCreateAsync(repoRoot);
+            var edited = afterEdit.Find(p => p.PackagePath == pkgToEdit.PackagePath);
+            Assert.IsNotNull(edited);
+            Assert.AreEqual("UpdatedTool", edited.Name);
+            Assert.IsTrue(edited.IsCompatibleWithOs(new OsEnvironmentInfo { MajorVersion = 10, BuildNumber = 19045 }));
+            Assert.IsTrue(edited.IsCompatibleWithOs(new OsEnvironmentInfo { MajorVersion = 10, BuildNumber = 22621 }));
+            Assert.IsFalse(edited.IsCompatibleWithOs(new OsEnvironmentInfo { MajorVersion = 6, MinorVersion = 1, BuildNumber = 7601 }));
         }
 
         [TestMethod]

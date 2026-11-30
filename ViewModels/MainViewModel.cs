@@ -66,6 +66,9 @@ namespace NextDriverFinder.ViewModels
             DevicesView = CollectionViewSource.GetDefaultView(Devices);
             DevicesView.Filter = FilterDevice;
 
+            SoftwareView = CollectionViewSource.GetDefaultView(SoftwarePackages);
+            SoftwareView.Filter = FilterSoftware;
+
             LoggingService.Instance.EntryAdded += entry =>
             {
                 Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
@@ -85,6 +88,7 @@ namespace NextDriverFinder.ViewModels
             ScanSoftwareCommand = new AsyncRelayCommand(_ => LoadSoftwareAsync(), _ => !IsBusy);
             RebuildSoftwareDbCommand = new AsyncRelayCommand(_ => RebuildSoftwareDbAsync(), _ => !IsBusy);
             AddSoftwareCommand = new AsyncRelayCommand(_ => AddSoftwareAsync(), _ => !IsBusy);
+            EditSoftwareCommand = new AsyncRelayCommand(_ => EditSoftwareAsync(), _ => SelectedSoftware != null && !IsBusy);
             InstallSelectedSoftwareCommand = new AsyncRelayCommand(_ => InstallSelectedSoftwareAsync(), _ => SoftwarePackages.Any(s => s.IsSelected) && !IsBusy);
             SearchOnlineCommand = new AsyncRelayCommand(_ => SearchOnlineAsync(), _ => SelectedDevice != null && !IsBusy);
             OpenOnlineUrlCommand = new RelayCommand(p => OpenUrl(p as OnlineDriverResult));
@@ -110,6 +114,7 @@ namespace NextDriverFinder.ViewModels
         public ObservableCollection<DeviceInfo> Devices { get; } = new ObservableCollection<DeviceInfo>();
         public ICollectionView DevicesView { get; }
         public ObservableCollection<SoftwarePackage> SoftwarePackages { get; } = new ObservableCollection<SoftwarePackage>();
+        public ICollectionView SoftwareView { get; }
         public ObservableCollection<OnlineDriverResult> OnlineResults { get; } = new ObservableCollection<OnlineDriverResult>();
         public ObservableCollection<DownloadItem> Downloads { get; } = new ObservableCollection<DownloadItem>();
         public ObservableCollection<BackupPackageInfo> Backups { get; } = new ObservableCollection<BackupPackageInfo>();
@@ -140,7 +145,11 @@ namespace NextDriverFinder.ViewModels
         public OsEnvironmentInfo OsInfo
         {
             get => _osInfo;
-            set => SetProperty(ref _osInfo, value);
+            set
+            {
+                if (SetProperty(ref _osInfo, value))
+                    SoftwareView?.Refresh();
+            }
         }
 
         private RepositoryHealthInfo _repoHealth;
@@ -178,6 +187,20 @@ namespace NextDriverFinder.ViewModels
         {
             get => _selectedDevice;
             set => SetProperty(ref _selectedDevice, value);
+        }
+
+        private SoftwarePackage _selectedSoftware;
+        public SoftwarePackage SelectedSoftware
+        {
+            get => _selectedSoftware;
+            set => SetProperty(ref _selectedSoftware, value);
+        }
+
+        private bool _showCompatibleSoftwareOnly = true;
+        public bool ShowCompatibleSoftwareOnly
+        {
+            get => _showCompatibleSoftwareOnly;
+            set { if (SetProperty(ref _showCompatibleSoftwareOnly, value)) SoftwareView.Refresh(); }
         }
 
         private BackupPackageInfo _selectedBackup;
@@ -245,6 +268,7 @@ namespace NextDriverFinder.ViewModels
         public ICommand ScanSoftwareCommand { get; }
         public ICommand RebuildSoftwareDbCommand { get; }
         public ICommand AddSoftwareCommand { get; }
+        public ICommand EditSoftwareCommand { get; }
         public ICommand InstallSelectedSoftwareCommand { get; }
         public ICommand SearchOnlineCommand { get; }
         public ICommand OpenOnlineUrlCommand { get; }
@@ -543,6 +567,7 @@ namespace NextDriverFinder.ViewModels
                 var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
                 SoftwarePackages.Clear();
                 foreach (var p in list) SoftwarePackages.Add(p);
+                SoftwareView.Refresh();
                 OnPropertyChanged(nameof(SoftwareCount));
                 StatusMessage = $"Loaded {list.Count} software package(s) from index\\software.sqlite.";
             }
@@ -591,6 +616,33 @@ namespace NextDriverFinder.ViewModels
             {
                 MessageBox.Show(ex.Message, "Add Program Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private async Task EditSoftwareAsync()
+        {
+            if (SelectedSoftware == null) return;
+            var dlg = new AddSoftwareDialog(Settings.RepositoryRoot, _softwareService.IndexService, SelectedSoftware);
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true || dlg.ResultPackage == null) return;
+
+            try
+            {
+                _softwareService.IndexService.AddOrUpdateProgram(Settings.RepositoryRoot, dlg.ResultPackage);
+                await LoadSoftwareAsync();
+                StatusMessage = $"Updated '{dlg.ResultPackage.Name}' in index\\software.sqlite.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Edit Program Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private bool FilterSoftware(object obj)
+        {
+            if (!(obj is SoftwarePackage pkg)) return false;
+            if (ShowCompatibleSoftwareOnly && !pkg.IsCompatibleWithOs(OsInfo))
+                return false;
+            return true;
         }
 
         private async Task InstallSelectedSoftwareAsync()

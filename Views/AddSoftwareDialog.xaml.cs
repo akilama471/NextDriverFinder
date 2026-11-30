@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -14,11 +17,25 @@ namespace NextDriverFinder.Views
 
         public SoftwarePackage ResultPackage => _inspected;
 
-        public AddSoftwareDialog(string repositoryRoot, SoftwareIndexService indexService)
+        public AddSoftwareDialog(string repositoryRoot, SoftwareIndexService indexService, SoftwarePackage existingToEdit = null)
         {
             InitializeComponent();
             _repositoryRoot = repositoryRoot;
             _indexService = indexService;
+
+            if (existingToEdit != null)
+            {
+                _inspected = existingToEdit;
+                Title = "Edit Software Program";
+                HeaderText.Text = "Edit Program Record in software.sqlite";
+                BrowseBtn.IsEnabled = false;
+                PopulateFieldsFromPackage(existingToEdit);
+                SaveBtn.IsEnabled = true;
+            }
+            else
+            {
+                ChkAnyOs.IsChecked = true;
+            }
         }
 
         private void Browse_Click(object sender, RoutedEventArgs e)
@@ -43,11 +60,32 @@ namespace NextDriverFinder.Views
             }
 
             _inspected = _indexService.InspectProgramFile(dlg.FileName);
-            PathBox.Text = _inspected.PackagePath;
-            NameBox.Text = _inspected.Name;
-            ArgsBox.Text = _inspected.ProposedArgs;
-            MetaText.Text = $"Publisher: {_inspected.Publisher} | Version: {_inspected.Version} | Signature: {_inspected.SignatureDisplay}";
+            PopulateFieldsFromPackage(_inspected);
             SaveBtn.IsEnabled = true;
+        }
+
+        private void PopulateFieldsFromPackage(SoftwarePackage pkg)
+        {
+            PathBox.Text = pkg.PackagePath;
+            NameBox.Text = pkg.Name;
+            ArgsBox.Text = pkg.ProposedArgs;
+            MetaText.Text = $"Publisher: {pkg.Publisher} | Version: {pkg.Version} | Signature: {pkg.SignatureDisplay}";
+
+            foreach (ComboBoxItem item in CategoryBox.Items)
+            {
+                if (string.Equals(item.Content?.ToString(), pkg.Category, StringComparison.OrdinalIgnoreCase))
+                {
+                    CategoryBox.SelectedItem = item;
+                    break;
+                }
+            }
+
+            var osSet = new HashSet<string>(pkg.SupportedOs ?? new List<string> { "Any OS" }, StringComparer.OrdinalIgnoreCase);
+            ChkAnyOs.IsChecked = osSet.Contains("Any OS");
+            ChkWin7.IsChecked = osSet.Contains("Windows 7");
+            ChkWin8.IsChecked = osSet.Contains("Windows 8/8.1");
+            ChkWin10.IsChecked = osSet.Contains("Windows 10");
+            ChkWin11.IsChecked = osSet.Contains("Windows 11");
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
@@ -58,6 +96,15 @@ namespace NextDriverFinder.Views
             _inspected.IsSilentMode = !string.IsNullOrEmpty(_inspected.ProposedArgs);
             if (CategoryBox.SelectedItem is ComboBoxItem cbi && cbi.Content != null)
                 _inspected.Category = cbi.Content.ToString();
+
+            var selectedOs = new List<string>();
+            if (ChkAnyOs.IsChecked == true) selectedOs.Add("Any OS");
+            if (ChkWin7.IsChecked == true) selectedOs.Add("Windows 7");
+            if (ChkWin8.IsChecked == true) selectedOs.Add("Windows 8/8.1");
+            if (ChkWin10.IsChecked == true) selectedOs.Add("Windows 10");
+            if (ChkWin11.IsChecked == true) selectedOs.Add("Windows 11");
+            if (selectedOs.Count == 0) selectedOs.Add("Any OS");
+            _inspected.SupportedOs = selectedOs;
 
             DialogResult = true;
             Close();

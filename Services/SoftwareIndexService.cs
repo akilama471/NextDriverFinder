@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using Newtonsoft.Json;
 using NextDriverFinder.Infrastructure;
 using NextDriverFinder.Models;
 
@@ -162,12 +163,13 @@ namespace NextDriverFinder.Services
 
         private List<SoftwarePackage> ReadFromDatabaseInternal(string repositoryRoot, string dbPath, CancellationToken cancellationToken)
         {
+            EnsureDatabaseSchema(dbPath);
             var list = new List<SoftwarePackage>();
             using (var conn = OpenConnection(dbPath))
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = @"
-SELECT Id, Name, Version, Publisher, Category, Architecture, FileName, ExecutablePath, FileSizeBytes, ProposedArgs, IsSilentMode
+SELECT Id, Name, Version, Publisher, Category, Architecture, FileName, ExecutablePath, FileSizeBytes, ProposedArgs, IsSilentMode, SupportedOs
 FROM SoftwarePrograms
 ORDER BY Name;";
 
@@ -197,6 +199,7 @@ ORDER BY Name;";
                             FileSizeBytes = reader["FileSizeBytes"] != DBNull.Value ? Convert.ToInt64(reader["FileSizeBytes"]) : new FileInfo(exePath).Length,
                             ProposedArgs = reader["ProposedArgs"]?.ToString() ?? string.Empty,
                             IsSilentMode = reader["IsSilentMode"] != DBNull.Value && Convert.ToInt32(reader["IsSilentMode"]) == 1,
+                            SupportedOs = ParseSupportedOs(reader["SupportedOs"]?.ToString()),
                             IsInstalled = IsSoftwareInstalled(name, fileStem),
                             SecurityResult = sec,
                             IsSelected = false
@@ -238,6 +241,7 @@ ORDER BY Name;";
                 FileSizeBytes = fi.Length,
                 ProposedArgs = proposedArgs,
                 IsSilentMode = !string.IsNullOrEmpty(proposedArgs),
+                SupportedOs = InferSupportedOs(fi.Name),
                 IsInstalled = IsSoftwareInstalled(name, Path.GetFileNameWithoutExtension(fi.Name)),
                 SecurityResult = sec,
                 IsSelected = false
@@ -265,11 +269,19 @@ CREATE TABLE IF NOT EXISTS SoftwarePrograms (
     FileSizeBytes INTEGER DEFAULT 0,
     ProposedArgs TEXT,
     IsSilentMode INTEGER DEFAULT 0,
+    SupportedOs TEXT DEFAULT '[""Any OS""]',
     Sha256 TEXT,
     CreatedAt TEXT NOT NULL,
     UpdatedAt TEXT NOT NULL
 );";
                 cmd.ExecuteNonQuery();
+
+                try
+                {
+                    cmd.CommandText = @"ALTER TABLE SoftwarePrograms ADD COLUMN SupportedOs TEXT DEFAULT '[""Any OS""]';";
+                    cmd.ExecuteNonQuery();
+                }
+                catch { /* Column already exists */ }
             }
         }
 
@@ -278,9 +290,9 @@ CREATE TABLE IF NOT EXISTS SoftwarePrograms (
             cmd.Parameters.Clear();
             cmd.CommandText = @"
 INSERT INTO SoftwarePrograms
-    (Id, Name, Version, Publisher, Category, Architecture, FileName, ExecutablePath, FileSizeBytes, ProposedArgs, IsSilentMode, Sha256, CreatedAt, UpdatedAt)
+    (Id, Name, Version, Publisher, Category, Architecture, FileName, ExecutablePath, FileSizeBytes, ProposedArgs, IsSilentMode, SupportedOs, Sha256, CreatedAt, UpdatedAt)
 VALUES
-    (@id, @name, @ver, @pub, @cat, @arch, @fname, @path, @size, @args, @silent, @sha, @now, @now)
+    (@id, @name, @ver, @pub, @cat, @arch, @fname, @path, @size, @args, @silent, @os, @sha, @now, @now)
 ON CONFLICT(ExecutablePath) DO UPDATE SET
     Name = excluded.Name,
     Version = excluded.Version,
@@ -291,6 +303,7 @@ ON CONFLICT(ExecutablePath) DO UPDATE SET
     FileSizeBytes = excluded.FileSizeBytes,
     ProposedArgs = excluded.ProposedArgs,
     IsSilentMode = excluded.IsSilentMode,
+    SupportedOs = excluded.SupportedOs,
     Sha256 = excluded.Sha256,
     UpdatedAt = excluded.UpdatedAt;";
 
@@ -305,9 +318,32 @@ ON CONFLICT(ExecutablePath) DO UPDATE SET
             cmd.Parameters.AddWithValue("@size", pkg.FileSizeBytes);
             cmd.Parameters.AddWithValue("@args", pkg.ProposedArgs ?? string.Empty);
             cmd.Parameters.AddWithValue("@silent", pkg.IsSilentMode ? 1 : 0);
+            cmd.Parameters.AddWithValue("@os", JsonConvert.SerializeObject(pkg.SupportedOs != null && pkg.SupportedOs.Count > 0 ? pkg.SupportedOs : new List<string> { "Any OS" }));
             cmd.Parameters.AddWithValue("@sha", sha256 ?? string.Empty);
             cmd.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("O"));
             cmd.ExecuteNonQuery();
+        }
+
+        private static List<string> ParseSupportedOs(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new List<string> { "Any OS" };
+            try
+            {
+                var list = JsonConvert.DeserializeObject<List<string>>(json);
+                return list != null && list.Count > 0 ? list : new List<string> { "Any OS" };
+            }
+            catch
+            {
+                return new List<string> { "Any OS" };
+            }
+        }
+
+        private static List<string> InferSupportedOs(string fileName)
+        {
+            string lower = fileName.ToLowerInvariant();
+            if (lower.Contains("win7") || lower.Contains("_7."))
+                return new List<string> { "Windows 7" };
+            return new List<string> { "Any OS" };
         }
 
         private bool HasAnyProgramFiles(string repositoryRoot)
