@@ -535,10 +535,19 @@ namespace NextDriverFinder.ViewModels
 
         private async Task LoadSoftwareAsync()
         {
-            var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
-            SoftwarePackages.Clear();
-            foreach (var p in list) SoftwarePackages.Add(p);
-            OnPropertyChanged(nameof(SoftwareCount));
+            try
+            {
+                var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
+                SoftwarePackages.Clear();
+                foreach (var p in list) SoftwarePackages.Add(p);
+                OnPropertyChanged(nameof(SoftwareCount));
+                StatusMessage = $"Loaded {list.Count} software package(s).";
+            }
+            catch (Exception ex)
+            {
+                LoggingService.Instance.Error("Software", "Failed to load software packages", ex);
+                StatusMessage = $"Software load error: {ex.Message}";
+            }
         }
 
         private async Task RebuildSoftwareDbAsync()

@@ -232,5 +232,16 @@ INSERT INTO Usable VALUES (X'0102', X'BB01', '10.0x64', NULL, NULL, 3.0, 3.0);
             Assert.ThrowsException<InvalidOperationException>(() =>
                 svc.AddOrUpdateProgram(repoRoot, new SoftwarePackage { Name = "Outside", FileName = "Outside.exe", PackagePath = outsideExe }));
         }
+
+        [TestMethod]
+        public async Task RealDriverPack_SoftwareLoadOrCreate_DoesNotThrow()
+        {
+            if (!Directory.Exists(@"D:\DriverPack\programs"))
+                Assert.Inconclusive("D:\\DriverPack\\programs not present.");
+
+            var svc = new SoftwareIndexService(new DriverIndexService(), new SecurityValidationService());
+            var list = await svc.LoadOrCreateAsync(@"D:\DriverPack");
+            Assert.IsTrue(list.Count > 0, $"Expected > 0 programs, got {list.Count}");
+        }
     }
 }
