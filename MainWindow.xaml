@@ -359,7 +359,10 @@
                             <TextBlock Text="{Binding RepoHealth.IndexedDevicesCount, StringFormat=Indexed Hardware IDs: {0:N0}}" Margin="0,3"/>
                             <TextBlock Text="{Binding RepoHealth.IndexedDriversCount, StringFormat=Indexed Driver Packages: {0:N0}}" Margin="0,3"/>
                             <TextBlock Text="{Binding RepoHealth.StatusSummary, StringFormat=Status: {0}}" Foreground="{StaticResource SuccessBrush}" Margin="0,8,0,12"/>
-                            <Button Content="Refresh Repository Health" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding RefreshRepoCommand}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Refresh Repository Health" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding RefreshRepoCommand}" Margin="0,0,10,0"/>
+                                <Button Content="Import Downloaded Driver Package (.zip / .7z / .cab)" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ImportDriverPackageCommand}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </TabItem>

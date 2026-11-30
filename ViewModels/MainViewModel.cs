@@ -92,6 +92,7 @@ namespace NextDriverFinder.ViewModels
             RestoreBackupCommand = new AsyncRelayCommand(_ => RestoreSelectedBackupAsync(), _ => SelectedBackup != null && !IsBusy);
             DeleteBackupCommand = new RelayCommand(_ => DeleteSelectedBackup(), _ => SelectedBackup != null && !IsBusy);
             RefreshRepoCommand = new AsyncRelayCommand(_ => RefreshRepositoryAsync());
+            ImportDriverPackageCommand = new AsyncRelayCommand(_ => ImportDriverPackageAsync(), _ => !IsBusy);
             SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
             ExportDiagnosticsCommand = new RelayCommand(_ => ExportDiagnostics());
 
@@ -226,6 +227,7 @@ namespace NextDriverFinder.ViewModels
         public ICommand RestoreBackupCommand { get; }
         public ICommand DeleteBackupCommand { get; }
         public ICommand RefreshRepoCommand { get; }
+        public ICommand ImportDriverPackageCommand { get; }
         public ICommand SaveSettingsCommand { get; }
         public ICommand ExportDiagnosticsCommand { get; }
 
@@ -249,6 +251,38 @@ namespace NextDriverFinder.ViewModels
         private async Task RefreshRepositoryAsync()
         {
             RepoHealth = await _indexService.InspectRepositoryAsync(Settings.RepositoryRoot);
+        }
+
+        private async Task ImportDriverPackageAsync()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select Downloaded Driver Archive to Validate & Import",
+                Filter = "Driver Archives (*.zip;*.7z;*.cab)|*.zip;*.7z;*.cab|All Files (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            IsBusy = true;
+            StatusMessage = $"Validating and importing '{Path.GetFileName(dlg.FileName)}'...";
+            try
+            {
+                var res = await _repoUpdateService.IngestDownloadedPackageAsync(dlg.FileName, Settings, OsInfo);
+                await RefreshRepositoryAsync();
+                StatusMessage = res.Summary;
+                MessageBox.Show(
+                    res.Summary,
+                    res.Accepted ? "Driver Package Imported" : "Package Quarantined",
+                    MessageBoxButton.OK,
+                    res.Accepted ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Import failed: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
         }
 
         private void RefreshBackups()
