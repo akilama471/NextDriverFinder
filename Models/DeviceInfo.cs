@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace NextDriverFinder.Models
 {
@@ -14,8 +16,11 @@ namespace NextDriverFinder.Models
         NoCompatibleDriver
     }
 
-    public class DeviceInfo
+    public class DeviceInfo : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler PropertyChanged;
+        protected void OnPropertyChanged([CallerMemberName] string name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         public string DeviceInstanceId { get; set; }
         public string Name { get; set; }
         public string Manufacturer { get; set; }
@@ -39,10 +44,37 @@ namespace NextDriverFinder.Models
         public string SignatureStatusText { get; set; }
 
         public DeviceDriverStatus Status { get; set; }
-        public DriverCandidate RecommendedDriver { get; set; }
+        private DriverCandidate _recommendedDriver;
+        public DriverCandidate RecommendedDriver
+        {
+            get => _recommendedDriver;
+            set
+            {
+                if (_recommendedDriver != value)
+                {
+                    _recommendedDriver = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(AvailableDriverVersion));
+                }
+            }
+        }
+
         public List<DriverCandidate> CandidateDrivers { get; set; } = new List<DriverCandidate>();
         public string MatchExplanation { get; set; }
-        public bool IsSelectedForInstall { get; set; }
+
+        private bool _isSelectedForInstall;
+        public bool IsSelectedForInstall
+        {
+            get => _isSelectedForInstall;
+            set
+            {
+                if (_isSelectedForInstall != value)
+                {
+                    _isSelectedForInstall = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
 
         public string AvailableDriverVersion => RecommendedDriver != null ? RecommendedDriver.Version : "-";
         public string StatusDisplay

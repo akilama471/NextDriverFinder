@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using NextDriverFinder.Infrastructure;
 using NextDriverFinder.Models;
 
@@ -63,6 +64,7 @@ namespace NextDriverFinder.Services
                         FileSizeBytes = fi.Length,
                         ProposedArgs = proposedArgs,
                         IsSilentMode = !string.IsNullOrEmpty(proposedArgs),
+                        IsInstalled = IsSoftwareInstalled(name, Path.GetFileNameWithoutExtension(fi.Name)),
                         SecurityResult = sec,
                         IsSelected = false // Never auto-select software
                     });
@@ -143,6 +145,42 @@ namespace NextDriverFinder.Services
             if (lower.Contains("potplayer") || lower.Contains("aimp") || lower.Contains("k-lite") || lower.Contains("samcodecs"))
                 return "Multimedia";
             return "Utilities";
+        }
+
+        private static bool IsSoftwareInstalled(string displayName, string fileStem)
+        {
+            var roots = new[]
+            {
+                Tuple.Create(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                Tuple.Create(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                Tuple.Create(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+            };
+
+            foreach (var root in roots)
+            {
+                try
+                {
+                    using (var key = root.Item1.OpenSubKey(root.Item2))
+                    {
+                        if (key == null) continue;
+                        foreach (var subName in key.GetSubKeyNames())
+                        {
+                            using (var sub = key.OpenSubKey(subName))
+                            {
+                                string regName = sub?.GetValue("DisplayName") as string;
+                                if (string.IsNullOrWhiteSpace(regName)) continue;
+                                if ((!string.IsNullOrWhiteSpace(displayName) && regName.IndexOf(displayName, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                    (!string.IsNullOrWhiteSpace(fileStem) && fileStem.Length >= 4 && regName.IndexOf(fileStem, StringComparison.OrdinalIgnoreCase) >= 0))
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+            return false;
         }
     }
 }

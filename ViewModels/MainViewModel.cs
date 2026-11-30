@@ -180,7 +180,11 @@ namespace NextDriverFinder.ViewModels
         public bool IsBusy
         {
             get => _isBusy;
-            set => SetProperty(ref _isBusy, value);
+            set
+            {
+                if (SetProperty(ref _isBusy, value))
+                    CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         private string _statusMessage = "Ready.";
@@ -216,11 +220,19 @@ namespace NextDriverFinder.ViewModels
 
         private async Task InitializeAsync()
         {
-            Settings = _settingsService.Load();
-            OsInfo = await Task.Run(() => _osService.Detect());
-            await RefreshRepositoryAsync();
-            RefreshBackups();
-            await LoadSoftwareAsync();
+            try
+            {
+                Settings = _settingsService.Load();
+                OsInfo = await Task.Run(() => _osService.Detect());
+                await RefreshRepositoryAsync();
+                RefreshBackups();
+                await LoadSoftwareAsync();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.Instance.Error("Startup", "Initialization failed", ex);
+                StatusMessage = $"Initialization warning: {ex.Message}";
+            }
         }
 
         private async Task RefreshRepositoryAsync()
@@ -250,7 +262,17 @@ namespace NextDriverFinder.ViewModels
 
                 Devices.Clear();
                 foreach (var d in scanned.OrderBy(x => x.Category).ThenBy(x => x.Name))
+                {
+                    d.PropertyChanged += (s, e) =>
+                    {
+                        if (e.PropertyName == nameof(DeviceInfo.IsSelectedForInstall))
+                        {
+                            OnPropertyChanged(nameof(PendingInstallCount));
+                            CommandManager.InvalidateRequerySuggested();
+                        }
+                    };
                     Devices.Add(d);
+                }
 
                 RaiseDashboardCounters();
                 DevicesView.Refresh();

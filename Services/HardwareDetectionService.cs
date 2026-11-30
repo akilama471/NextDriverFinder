@@ -126,6 +126,18 @@ namespace NextDriverFinder.Services
                     {
                         device.InstalledDriverDate = dt;
                     }
+
+                    if (!string.IsNullOrWhiteSpace(device.InstalledInfName))
+                    {
+                        bool isInbox = !device.InstalledInfName.StartsWith("oem", StringComparison.OrdinalIgnoreCase);
+                        bool isMsProvider = !string.IsNullOrEmpty(device.InstalledDriverProvider) &&
+                                            device.InstalledDriverProvider.IndexOf("Microsoft", StringComparison.OrdinalIgnoreCase) >= 0;
+                        device.SignatureStatusText = isInbox || isMsProvider ? "Microsoft Inbox / Signed" : "OEM / Third-Party Signed";
+                    }
+                    else
+                    {
+                        device.SignatureStatusText = "No Driver Installed";
+                    }
                 }
             }
             catch { }

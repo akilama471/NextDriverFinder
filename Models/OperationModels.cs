@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace NextDriverFinder.Models
 {
@@ -14,21 +16,63 @@ namespace NextDriverFinder.Models
         Quarantined
     }
 
-    public class DownloadItem
+    public class DownloadItem : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler PropertyChanged;
+        protected void OnPropertyChanged([CallerMemberName] string name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string PackageName { get; set; }
         public string Source { get; set; }
         public string Url { get; set; }
         public string DestinationPath { get; set; }
-        public long BytesReceived { get; set; }
-        public long TotalBytes { get; set; }
+
+        private long _bytesReceived;
+        public long BytesReceived
+        {
+            get => _bytesReceived;
+            set { _bytesReceived = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProgressPercent)); }
+        }
+
+        private long _totalBytes;
+        public long TotalBytes
+        {
+            get => _totalBytes;
+            set { _totalBytes = value; OnPropertyChanged(); OnPropertyChanged(nameof(ProgressPercent)); }
+        }
+
         public double ProgressPercent => TotalBytes > 0 ? (BytesReceived * 100.0 / TotalBytes) : 0;
-        public string SpeedText { get; set; }
-        public DownloadStatus Status { get; set; }
-        public string ErrorMessage { get; set; }
+
+        private string _speedText;
+        public string SpeedText
+        {
+            get => _speedText;
+            set { _speedText = value; OnPropertyChanged(); }
+        }
+
+        private DownloadStatus _status;
+        public DownloadStatus Status
+        {
+            get => _status;
+            set { _status = value; OnPropertyChanged(); }
+        }
+
+        private string _errorMessage;
+        public string ErrorMessage
+        {
+            get => _errorMessage;
+            set { _errorMessage = value; OnPropertyChanged(); }
+        }
+
         public string ExpectedSha256 { get; set; }
-        public string ActualSha256 { get; set; }
+
+        private string _actualSha256;
+        public string ActualSha256
+        {
+            get => _actualSha256;
+            set { _actualSha256 = value; OnPropertyChanged(); }
+        }
     }
 
     public class OnlineDriverResult

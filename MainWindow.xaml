@@ -172,6 +172,7 @@
                                 <DataGridTextColumn Header="Hardware ID" Binding="{Binding PrimaryHardwareId}" Width="200" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Installed Ver" Binding="{Binding InstalledDriverVersion}" Width="110" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Available Ver" Binding="{Binding AvailableDriverVersion}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Signature" Binding="{Binding SignatureStatusText}" Width="150" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="120" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -187,6 +188,10 @@
                                     <TextBlock Text="{Binding SelectedDevice.PrimaryHardwareId, StringFormat=HWID: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                                     <TextBlock Text="{Binding SelectedDevice.InstalledInfName, StringFormat=Installed INF: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding SelectedDevice.MatchExplanation, StringFormat=Match: {0}}" Foreground="{StaticResource AccentHoverBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="Candidate:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox Width="320" ItemsSource="{Binding SelectedDevice.CandidateDrivers}" SelectedItem="{Binding SelectedDevice.RecommendedDriver}" DisplayMemberPath="DisplayTitle"/>
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <Button Content="Install Recommended" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSingleDriverCommand}" Margin="0,0,0,8"/>
@@ -269,6 +274,7 @@
                                 <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="180" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="100" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="120" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Installed" Binding="{Binding IsInstalled}" Width="75" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Size" Binding="{Binding FileSizeDisplay}" Width="80" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Signature Status" Binding="{Binding SignatureDisplay}" Width="190" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Args" Binding="{Binding ProposedArgs}" Width="*" IsReadOnly="True"/>
