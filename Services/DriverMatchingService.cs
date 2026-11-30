@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using NextDriverFinder.Infrastructure;
 using NextDriverFinder.Models;
 
@@ -36,6 +37,7 @@ namespace NextDriverFinder.Services
 
                 string systemKey = osInfo.DriverPackSystemKey;
                 int buildFilter = osInfo.DriverPackBuildFilter;
+                var customEntries = LoadCustomIndex(repositoryRoot);
 
                 // Identify composite webcam MI_xx child mainIds to skip duplicate parent entries (DriverSelector.setSkipFlag)
                 var webcamMiMainIds = new HashSet<string>(
@@ -110,7 +112,41 @@ namespace NextDriverFinder.Services
                         }
                     }
 
-                    // Filter out candidates whose .7z pack file is missing on disk
+                    // Also check local CustomUpdates index for imported/downloaded drivers
+                    foreach (var ce in customEntries)
+                    {
+                        if (!File.Exists(ce.ArchivePath)) continue;
+                        if (osInfo.Is64BitOperatingSystem && !ce.SupportsX64 && ce.SupportsX86) continue;
+                        if (!osInfo.Is64BitOperatingSystem && !ce.SupportsX86 && ce.SupportsX64) continue;
+
+                        var ceParsed = HardwareIdParser.ParseAll(ce.HardwareIds);
+                        var exactMatch = ceParsed.FirstOrDefault(cp => normalizedIds.Contains(cp.NormalizedId, StringComparer.OrdinalIgnoreCase));
+                        var mainMatch = exactMatch == null
+                            ? ceParsed.FirstOrDefault(cp => mainIds.Contains(cp.MainId, StringComparer.OrdinalIgnoreCase))
+                            : null;
+
+                        if (exactMatch != null || mainMatch != null)
+                        {
+                            string packName = Path.GetFileNameWithoutExtension(ce.ArchivePath);
+                            candidates.Add(new DriverCandidate
+                            {
+                                MatchedDeviceId = (exactMatch ?? mainMatch).NormalizedId,
+                                Pack = packName,
+                                Directory = ce.InfRelativePath,
+                                InfFileName = ce.InfFileName,
+                                Version = ce.Version,
+                                Date = ce.Date,
+                                Provider = ce.Provider,
+                                SystemKey = systemKey,
+                                ArchivePath = ce.ArchivePath,
+                                MatchQuality = exactMatch != null ? MatchQuality.ExactHardwareId : MatchQuality.FailoverMainId,
+                                ConfidenceScore = exactMatch != null ? 98 : 80,
+                                MatchExplanation = $"Custom Repository {(exactMatch != null ? "Exact HWID" : "Main ID")} match ({(exactMatch ?? mainMatch).NormalizedId})"
+                            });
+                        }
+                    }
+
+                    // Filter out candidates whose .7z/.zip/.cab pack file is missing on disk
                     device.CandidateDrivers = candidates
                         .Where(c => File.Exists(c.ArchivePath))
                         .OrderByDescending(c => c.ConfidenceScore)
@@ -179,6 +215,21 @@ namespace NextDriverFinder.Services
             if (string.IsNullOrWhiteSpace(versionStr)) return null;
             var cleaned = versionStr.Trim().Split(' ')[0];
             return Version.TryParse(cleaned, out Version v) ? v : null;
+        }
+
+        private static List<CustomDriverIndexEntry> LoadCustomIndex(string repositoryRoot)
+        {
+            try
+            {
+                string indexPath = Path.Combine(repositoryRoot ?? string.Empty, "drivers", "CustomUpdates", "custom_index.json");
+                if (!File.Exists(indexPath)) return new List<CustomDriverIndexEntry>();
+                return JsonConvert.DeserializeObject<List<CustomDriverIndexEntry>>(File.ReadAllText(indexPath))
+                       ?? new List<CustomDriverIndexEntry>();
+            }
+            catch
+            {
+                return new List<CustomDriverIndexEntry>();
+            }
         }
     }
 }

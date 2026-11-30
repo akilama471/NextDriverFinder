@@ -133,6 +133,9 @@ namespace NextDriverFinder.Models
         public string OsVersion { get; set; }
         public int DriverCount { get; set; }
         public long TotalSizeBytes { get; set; }
+        public string SizeDisplay => TotalSizeBytes > 0
+            ? (TotalSizeBytes >= 1024 * 1024 ? $"{TotalSizeBytes / (1024.0 * 1024.0):F1} MB" : $"{TotalSizeBytes / 1024.0:F0} KB")
+            : "-";
     }
 
     public class AppSettings

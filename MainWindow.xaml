@@ -385,8 +385,9 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Backup Name" Binding="{Binding BackupName}" Width="240" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" Width="150" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Drivers" Binding="{Binding DriverCount}" Width="90" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="OS" Binding="{Binding OsVersion}" Width="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Drivers" Binding="{Binding DriverCount}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="OS" Binding="{Binding OsVersion}" Width="220" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Path" Binding="{Binding BackupPath}" Width="*" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>

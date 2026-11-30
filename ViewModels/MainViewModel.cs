@@ -371,6 +371,13 @@ namespace NextDriverFinder.ViewModels
             {
                 var rec = await _installService.PrepareAndInstallDriverAsync(SelectedDevice, drv, OsInfo, Settings.BlockUnsignedDrivers, _installCts.Token);
                 InstallationHistory.Insert(0, rec);
+                if (rec.Success)
+                {
+                    SelectedDevice.Status = DeviceDriverStatus.UpToDate;
+                    SelectedDevice.IsSelectedForInstall = false;
+                    RaiseDashboardCounters();
+                    DevicesView.Refresh();
+                }
                 StatusMessage = rec.Success
                     ? (rec.RebootRequired ? $"Installed {SelectedDevice.Name}. Reboot required to complete." : $"Installed {SelectedDevice.Name} successfully.")
                     : $"Failed: {rec.OutputSummary}";
@@ -422,10 +429,21 @@ namespace NextDriverFinder.ViewModels
                     StatusMessage = $"Installing ({i + 1}/{selected.Count}): {dev.Name}...";
                     var rec = await _installService.PrepareAndInstallDriverAsync(dev, dev.RecommendedDriver, OsInfo, Settings.BlockUnsignedDrivers, _installCts.Token);
                     InstallationHistory.Insert(0, rec);
-                    if (rec.Success) succeeded++; else failed++;
+                    if (rec.Success)
+                    {
+                        succeeded++;
+                        dev.Status = DeviceDriverStatus.UpToDate;
+                        dev.IsSelectedForInstall = false;
+                    }
+                    else
+                    {
+                        failed++;
+                    }
                     if (rec.RebootRequired) anyReboot = true;
                 }
 
+                RaiseDashboardCounters();
+                DevicesView.Refresh();
                 StatusMessage = $"Bulk installation finished: {succeeded} succeeded, {failed} failed." + (anyReboot ? " Reboot required." : "");
             }
             finally

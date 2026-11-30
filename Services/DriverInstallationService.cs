@@ -72,7 +72,11 @@ namespace NextDriverFinder.Services
                 candidate.SecurityResult = secResult;
                 record.SecurityStatus = secResult.StatusDisplay;
 
-                if (blockUnsigned && !secResult.IsEligibleForInstall)
+                bool isTamperedOrRevoked = secResult.Status == TrustStatus.InvalidSignature ||
+                                           secResult.Status == TrustStatus.RevokedCertificate ||
+                                           secResult.Status == TrustStatus.CatalogMismatch;
+
+                if (isTamperedOrRevoked || (blockUnsigned && !secResult.IsEligibleForInstall))
                 {
                     record.Success = false;
                     record.ExitCode = -2;
