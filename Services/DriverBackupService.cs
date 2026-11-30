@@ -98,6 +98,7 @@ namespace NextDriverFinder.Services
 
         public async Task<InstallationRecord> RestoreBackupAsync(
             BackupPackageInfo backup,
+            OsEnvironmentInfo osInfo = null,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             var record = new InstallationRecord
@@ -108,12 +109,33 @@ namespace NextDriverFinder.Services
             };
 
             string pnpUtil = DriverInstallationService.ResolvePnPUtilPath();
-            var res = await ProcessRunner.RunAsync(pnpUtil, $"/add-driver \"{Path.Combine(backup.BackupPath, "*.inf")}\" /subdirs /install", 600000, cancellationToken).ConfigureAwait(false);
-            record.ExitCode = res.ExitCode;
-            record.Success = res.ExitCode == 0 || res.ExitCode == 3010;
-            record.RebootRequired = res.ExitCode == 3010;
-            record.OutputSummary = string.IsNullOrWhiteSpace(res.StandardOutput) ? res.StandardError : res.StandardOutput.Trim();
-            LoggingService.Instance.Info("Backup", $"Restore '{backup.BackupName}' exited with {res.ExitCode}.");
+            if (osInfo != null && osInfo.MajorVersion < 10)
+            {
+                var infFiles = Directory.EnumerateFiles(backup.BackupPath, "*.inf", SearchOption.AllDirectories).ToList();
+                int okCount = 0;
+                bool reboot = false;
+                foreach (var inf in infFiles)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var res = await ProcessRunner.RunAsync(pnpUtil, $"-i -a \"{inf}\"", 120000, cancellationToken).ConfigureAwait(false);
+                    if (res.ExitCode == 0 || res.ExitCode == 3010) okCount++;
+                    if (res.ExitCode == 3010) reboot = true;
+                }
+                record.ExitCode = okCount > 0 ? 0 : 1;
+                record.Success = okCount > 0;
+                record.RebootRequired = reboot;
+                record.OutputSummary = $"Restored {okCount}/{infFiles.Count} INF packages.";
+            }
+            else
+            {
+                var res = await ProcessRunner.RunAsync(pnpUtil, $"/add-driver \"{Path.Combine(backup.BackupPath, "*.inf")}\" /subdirs /install", 600000, cancellationToken).ConfigureAwait(false);
+                record.ExitCode = res.ExitCode;
+                record.Success = res.ExitCode == 0 || res.ExitCode == 3010;
+                record.RebootRequired = res.ExitCode == 3010;
+                record.OutputSummary = string.IsNullOrWhiteSpace(res.StandardOutput) ? res.StandardError : res.StandardOutput.Trim();
+            }
+
+            LoggingService.Instance.Info("Backup", $"Restore '{backup.BackupName}' exited with {record.ExitCode}.");
             return record;
         }
 

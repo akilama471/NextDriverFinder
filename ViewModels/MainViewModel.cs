@@ -530,7 +530,7 @@ namespace NextDriverFinder.ViewModels
             StatusMessage = $"Restoring drivers from {SelectedBackup.BackupName}...";
             try
             {
-                var rec = await _backupService.RestoreBackupAsync(SelectedBackup);
+                var rec = await _backupService.RestoreBackupAsync(SelectedBackup, OsInfo);
                 InstallationHistory.Insert(0, rec);
                 StatusMessage = rec.Success ? "Backup restore completed." : $"Restore error: {rec.OutputSummary}";
             }

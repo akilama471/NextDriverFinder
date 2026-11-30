@@ -37,6 +37,14 @@ namespace NextDriverFinder.Services
                 string systemKey = osInfo.DriverPackSystemKey;
                 int buildFilter = osInfo.DriverPackBuildFilter;
 
+                // Identify composite webcam MI_xx child mainIds to skip duplicate parent entries (DriverSelector.setSkipFlag)
+                var webcamMiMainIds = new HashSet<string>(
+                    devices.SelectMany(d => d.HardwareIds)
+                           .Select(HardwareIdParser.Parse)
+                           .Where(p => HardwareIdParser.WebcamSkipRegex.IsMatch(p.NormalizedId))
+                           .Select(p => p.MainId),
+                    StringComparer.OrdinalIgnoreCase);
+
                 foreach (var device in devices)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -52,6 +60,14 @@ namespace NextDriverFinder.Services
                     var parsedHwids = HardwareIdParser.ParseAll(device.HardwareIds);
                     if (parsedHwids.Count == 0 && !string.IsNullOrWhiteSpace(device.DeviceInstanceId))
                         parsedHwids = HardwareIdParser.ParseAll(new[] { device.DeviceInstanceId });
+
+                    bool isParentCompositeWebcam = parsedHwids.Any(p => webcamMiMainIds.Contains(p.MainId)) &&
+                                                   !parsedHwids.Any(p => HardwareIdParser.WebcamSkipRegex.IsMatch(p.NormalizedId));
+                    if (isParentCompositeWebcam)
+                    {
+                        device.MatchExplanation = "Skipped parent composite webcam device (handled by MI_xx child interface).";
+                        continue;
+                    }
 
                     var normalizedIds = parsedHwids.Select(p => p.NormalizedId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     var mainIds = parsedHwids.Select(p => p.MainId).Where(m => !string.IsNullOrEmpty(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
