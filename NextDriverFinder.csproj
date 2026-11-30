@@ -14,6 +14,8 @@
     <WarningLevel>4</WarningLevel>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
+    <RuntimeIdentifiers>win;win-x86;win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -37,6 +39,9 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Data" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Management" />
     <Reference Include="System.Xml" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Core" />
@@ -59,6 +64,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Themes\AppTheme.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\ConfirmationDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -67,6 +80,37 @@
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Views\ConfirmationDialog.xaml.cs">
+      <DependentUpon>ConfirmationDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Converters\ValueConverters.cs" />
+    <Compile Include="Infrastructure\ArchiveService.cs" />
+    <Compile Include="Infrastructure\LoggingService.cs" />
+    <Compile Include="Infrastructure\NativeMethods.cs" />
+    <Compile Include="Infrastructure\ProcessRunner.cs" />
+    <Compile Include="Models\DeviceInfo.cs" />
+    <Compile Include="Models\DriverModels.cs" />
+    <Compile Include="Models\OperationModels.cs" />
+    <Compile Include="Models\OsEnvironmentInfo.cs" />
+    <Compile Include="Models\SecurityModels.cs" />
+    <Compile Include="Models\SoftwareModels.cs" />
+    <Compile Include="Services\DriverBackupService.cs" />
+    <Compile Include="Services\DriverIndexService.cs" />
+    <Compile Include="Services\DriverInstallationService.cs" />
+    <Compile Include="Services\DriverMatchingService.cs" />
+    <Compile Include="Services\HardwareDetectionService.cs" />
+    <Compile Include="Services\HardwareIdParser.cs" />
+    <Compile Include="Services\InfParserService.cs" />
+    <Compile Include="Services\OnlineDiscoveryService.cs" />
+    <Compile Include="Services\DownloadManagerService.cs" />
+    <Compile Include="Services\OsDetectionService.cs" />
+    <Compile Include="Services\RepositoryUpdateService.cs" />
+    <Compile Include="Services\SecurityValidationService.cs" />
+    <Compile Include="Services\SettingsService.cs" />
+    <Compile Include="Services\SoftwareManagerService.cs" />
+    <Compile Include="ViewModels\MainViewModel.cs" />
+    <Compile Include="ViewModels\ViewModelBase.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Properties\AssemblyInfo.cs">
@@ -93,6 +137,11 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SharpCompress" Version="0.37.2" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.118.0" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

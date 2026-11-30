@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using NextDriverFinder.Infrastructure;
+using NextDriverFinder.Models;
+
+namespace NextDriverFinder.Services
+{
+    public class DriverBackupService
+    {
+        public async Task<BackupPackageInfo> CreateBackupAsync(
+            string backupRoot,
+            OsEnvironmentInfo osInfo,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            string backupName = $"DriverBackup_{DateTime.Now:yyyyMMdd_HHmmss}";
+            string targetDir = Path.Combine(backupRoot, backupName);
+            Directory.CreateDirectory(targetDir);
+
+            string pnpUtil = DriverInstallationService.ResolvePnPUtilPath();
+
+            ProcessExecutionResult res;
+            if (osInfo.MajorVersion >= 10)
+            {
+                res = await ProcessRunner.RunAsync(pnpUtil, $"/export-driver * \"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+            }
+            else if (osInfo.MajorVersion == 6 && osInfo.MinorVersion >= 2)
+            {
+                string dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
+                res = await ProcessRunner.RunAsync(dism, $"/Online /Export-Driver /Destination:\"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                // Windows 7 SP1 fallback: copy third-party oem*.inf folders from DriverStore\FileRepository
+                res = await Task.Run(() => ExportDriverStoreWin7(targetDir, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+
+            if (res.ExitCode != 0)
+            {
+                LoggingService.Instance.Warn("Backup", $"Driver backup completed with exit code {res.ExitCode}: {res.StandardError}");
+            }
+
+            var infCount = Directory.EnumerateFiles(targetDir, "*.inf", SearchOption.AllDirectories).Count();
+            long totalBytes = Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+
+            var info = new BackupPackageInfo
+            {
+                BackupName = backupName,
+                BackupPath = targetDir,
+                CreatedAt = DateTime.Now,
+                OsVersion = osInfo.FriendlyName,
+                DriverCount = infCount,
+                TotalSizeBytes = totalBytes
+            };
+
+            File.WriteAllText(Path.Combine(targetDir, "backup_manifest.json"), JsonConvert.SerializeObject(info, Formatting.Indented));
+            LoggingService.Instance.Info("Backup", $"Created backup '{backupName}' with {infCount} drivers ({totalBytes / (1024.0 * 1024.0):F1} MB).");
+            return info;
+        }
+
+        public List<BackupPackageInfo> ListBackups(string backupRoot)
+        {
+            var list = new List<BackupPackageInfo>();
+            if (string.IsNullOrWhiteSpace(backupRoot) || !Directory.Exists(backupRoot))
+                return list;
+
+            foreach (var dir in Directory.EnumerateDirectories(backupRoot))
+            {
+                string manifest = Path.Combine(dir, "backup_manifest.json");
+                if (File.Exists(manifest))
+                {
+                    try
+                    {
+                        var info = JsonConvert.DeserializeObject<BackupPackageInfo>(File.ReadAllText(manifest));
+                        if (info != null) list.Add(info);
+                        continue;
+                    }
+                    catch { }
+                }
+
+                int infCount = Directory.EnumerateFiles(dir, "*.inf", SearchOption.AllDirectories).Count();
+                list.Add(new BackupPackageInfo
+                {
+                    BackupName = Path.GetFileName(dir),
+                    BackupPath = dir,
+                    CreatedAt = Directory.GetCreationTime(dir),
+                    OsVersion = "Unknown",
+                    DriverCount = infCount
+                });
+            }
+
+            return list.OrderByDescending(b => b.CreatedAt).ToList();
+        }
+
+        public async Task<InstallationRecord> RestoreBackupAsync(
+            BackupPackageInfo backup,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            var record = new InstallationRecord
+            {
+                ItemType = "BackupRestore",
+                ItemName = backup.BackupName,
+                Command = $"pnputil.exe /add-driver \"{backup.BackupPath}\\*.inf\" /subdirs /install"
+            };
+
+            string pnpUtil = DriverInstallationService.ResolvePnPUtilPath();
+            var res = await ProcessRunner.RunAsync(pnpUtil, $"/add-driver \"{Path.Combine(backup.BackupPath, "*.inf")}\" /subdirs /install", 600000, cancellationToken).ConfigureAwait(false);
+            record.ExitCode = res.ExitCode;
+            record.Success = res.ExitCode == 0 || res.ExitCode == 3010;
+            record.RebootRequired = res.ExitCode == 3010;
+            record.OutputSummary = string.IsNullOrWhiteSpace(res.StandardOutput) ? res.StandardError : res.StandardOutput.Trim();
+            LoggingService.Instance.Info("Backup", $"Restore '{backup.BackupName}' exited with {res.ExitCode}.");
+            return record;
+        }
+
+        private static ProcessExecutionResult ExportDriverStoreWin7(string targetDir, CancellationToken cancellationToken)
+        {
+            string fileRepo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "DriverStore", "FileRepository");
+            int copied = 0;
+            if (Directory.Exists(fileRepo))
+            {
+                foreach (var folder in Directory.EnumerateDirectories(fileRepo))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string dest = Path.Combine(targetDir, Path.GetFileName(folder));
+                    Directory.CreateDirectory(dest);
+                    foreach (var file in Directory.EnumerateFiles(folder))
+                    {
+                        File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), true);
+                    }
+                    copied++;
+                }
+            }
+            return new ProcessExecutionResult { ExitCode = 0, StandardOutput = $"Copied {copied} driver store folders." };
+        }
+    }
+}

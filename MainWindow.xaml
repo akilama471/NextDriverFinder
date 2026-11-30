@@ -3,10 +3,455 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:NextDriverFinder"
+        xmlns:vm="clr-namespace:NextDriverFinder.ViewModels"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
+        Title="NextDriverFinder — Native Offline Driver &amp; Software Manager"
+        Height="820" Width="1360" MinHeight="640" MinWidth="1024"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgPrimaryBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}">
+
+    <Window.DataContext>
+        <vm:MainViewModel/>
+    </Window.DataContext>
+
     <Grid>
-        
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Navigation Rail -->
+        <Border Grid.Column="0" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="16,18,16,14">
+                    <TextBlock Text="NextDriverFinder" FontSize="19" FontWeight="Bold" Foreground="{StaticResource AccentHoverBrush}"/>
+                    <TextBlock Text="Native Offline Driver Manager" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <Border DockPanel.Dock="Bottom" Padding="14,10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding OsInfo.FriendlyName, FallbackValue=Windows}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding OsInfo.OsArchitecture, StringFormat=Arch: {0}}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <ListBox ItemsSource="{Binding NavigationSections}"
+                         SelectedItem="{Binding SelectedSection}"
+                         ItemContainerStyle="{StaticResource NavListBoxItemStyle}"
+                         Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Content Area -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="60"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="32"/>
+            </Grid.RowDefinitions>
+
+            <!-- Top Action Bar -->
+            <Border Grid.Row="0" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0">
+                <DockPanel LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedSection}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Scan Hardware" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ScanCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Install Selected" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding InstallSelectedDriversCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Cancel" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelOperationCommand}"
+                                Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- 13 Sections Host (Hidden Tab Headers, Bound to SelectedSection) -->
+            <TabControl Grid.Row="1" SelectedValue="{Binding SelectedSection}" SelectedValuePath="Tag"
+                        Background="Transparent" BorderThickness="0" Padding="20">
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                    </Style>
+                </TabControl.ItemContainerStyle>
+
+                <!-- 1. Dashboard -->
+                <TabItem Tag="Dashboard">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <UniformGrid Columns="4" Margin="0,0,0,16">
+                                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                                    <StackPanel>
+                                        <TextBlock Text="TOTAL DEVICES" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="{Binding TotalDevicesCount}" FontSize="28" FontWeight="Bold" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                                    <StackPanel>
+                                        <TextBlock Text="MISSING / ERROR" FontSize="11" Foreground="{StaticResource DangerBrush}"/>
+                                        <TextBlock Text="{Binding MissingDriversCount}" FontSize="28" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                                    <StackPanel>
+                                        <TextBlock Text="OUTDATED DRIVERS" FontSize="11" Foreground="{StaticResource WarningBrush}"/>
+                                        <TextBlock Text="{Binding OutdatedDriversCount}" FontSize="28" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="OFFLINE MATCHES READY" FontSize="11" Foreground="{StaticResource SuccessBrush}"/>
+                                        <TextBlock Text="{Binding AvailableOfflineDriversCount}" FontSize="28" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="System Environment" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                        <TextBlock Text="{Binding OsInfo.FriendlyName, StringFormat=OS: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.OsArchitecture, StringFormat=Architecture: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.ComputerManufacturer, StringFormat=Manufacturer: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.ComputerModel, StringFormat=Model: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.CpuName, StringFormat=CPU: {0}}" Margin="0,3" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding OsInfo.TotalRamGb, StringFormat=RAM: {0:F1} GB}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.DotNetFrameworkVersion, StringFormat=.NET Framework: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.IsAdministrator, StringFormat=Administrator: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.SecureBootStatus, StringFormat=Secure Boot: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding OsInfo.HvciStatus, StringFormat=Memory Integrity (HVCI): {0}}" Margin="0,3"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Column="1" Style="{StaticResource CardStyle}" Margin="10,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Offline Repository &amp; Software Summary" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                        <TextBlock Text="{Binding RepoHealth.RepositoryRoot, StringFormat=Repository Root: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding RepoHealth.StatusSummary, StringFormat=Health: {0}}" Margin="0,3" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding RepoHealth.DriverPackArchiveCount, StringFormat=DriverPack Archives (.7z): {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding RepoHealth.IndexedDevicesCount, StringFormat=Indexed Devices in db.sqlite: {0:N0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding RepoHealth.IndexedDriversCount, StringFormat=Indexed Drivers in db.sqlite: {0:N0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding SoftwareCount, StringFormat=Available Software Packages: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding InstalledDriversCount, StringFormat=Up-To-Date Devices: {0}}" Margin="0,3"/>
+                                        <TextBlock Text="{Binding PendingInstallCount, StringFormat=Pending Installations: {0}}" Margin="0,3"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- 2. Hardware Scan -->
+                <TabItem Tag="Hardware Scan">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="170"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBox Width="260" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
+                                     Background="{StaticResource BgCardBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                     ToolTip="Search by device name, manufacturer, HWID, or INF"/>
+                            <ComboBox Width="170" Margin="10,0,0,0" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}"/>
+                            <ComboBox Width="210" Margin="10,0,0,0" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                        </StackPanel>
+
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Sel" Binding="{Binding IsSelectedForInstall, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Device Name" Binding="{Binding Name}" Width="240" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer}" Width="140" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Hardware ID" Binding="{Binding PrimaryHardwareId}" Width="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Installed Ver" Binding="{Binding InstalledDriverVersion}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Available Ver" Binding="{Binding AvailableDriverVersion}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="120" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SelectedDevice.Name, FallbackValue=Select a device to view details}" FontWeight="Bold" FontSize="14"/>
+                                    <TextBlock Text="{Binding SelectedDevice.PrimaryHardwareId, StringFormat=HWID: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding SelectedDevice.InstalledInfName, StringFormat=Installed INF: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding SelectedDevice.MatchExplanation, StringFormat=Match: {0}}" Foreground="{StaticResource AccentHoverBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <Button Content="Install Recommended" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSingleDriverCommand}" Margin="0,0,0,8"/>
+                                    <Button Content="Search Online" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SearchOnlineCommand}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- 3. Driver Manager -->
+                <TabItem Tag="Driver Manager">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Matched Offline Drivers &amp; Alternatives (select checkboxes for bulk installation)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Install" Binding="{Binding IsSelectedForInstall, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
+                                <DataGridTextColumn Header="Device" Binding="{Binding Name}" Width="240" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="120" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Recommended Pack" Binding="{Binding RecommendedDriver.Pack}" Width="180" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="INF" Binding="{Binding RecommendedDriver.InfFileName}" Width="130" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Confidence" Binding="{Binding RecommendedDriver.ConfidenceScore, StringFormat={}{0}%}" Width="85" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Match Explanation" Binding="{Binding MatchExplanation}" Width="*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 4. Driver Installation -->
+                <TabItem Tag="Driver Installation">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Driver Installation Queue &amp; Safety Policy" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="• Drivers are extracted safely to an isolated temp folder, verified with WinVerifyTrust and catalog membership checks, and installed via Windows PnPUtil." TextWrapping="Wrap" Margin="0,2"/>
+                                <TextBlock Text="• Unsigned or tampered packages are blocked by default. Windows will never be restarted automatically." TextWrapping="Wrap" Margin="0,2"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button Content="Install Selected Drivers (Confirm)" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedDriversCommand}" Margin="0,0,10,0"/>
+                                    <Button Content="Cancel Active Install" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelOperationCommand}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="Recent Driver &amp; System Installation Results" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <DataGrid ItemsSource="{Binding InstallationHistory}" Style="{StaticResource DarkDataGridStyle}" Height="440">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Time" Binding="{Binding Timestamp, StringFormat=HH:mm:ss}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding ItemType}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Item" Binding="{Binding ItemName}" Width="240" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="60" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Success" Binding="{Binding Success}" Width="70" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Reboot" Binding="{Binding RebootRequired}" Width="70" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Summary" Binding="{Binding OutputSummary}" Width="*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </TabItem>
+
+                <!-- 5. Software Manager -->
+                <TabItem Tag="Software Manager">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,12">
+                            <TextBlock Text="Discovered Software Packages (Explicit consent required; none auto-selected)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Refresh List" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ScanSoftwareCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Install Selected Software" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedSoftwareCommand}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding SoftwarePackages}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Sel" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="180" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="100" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="120" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding FileSizeDisplay}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Signature Status" Binding="{Binding SignatureDisplay}" Width="190" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Args" Binding="{Binding ProposedArgs}" Width="*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 6. Online Driver Center -->
+                <TabItem Tag="Online Driver Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,12">
+                            <TextBlock Text="{Binding SelectedDevice.Name, StringFormat=Online Discovery for: {0}, FallbackValue=Select a device in Hardware Scan to search online}" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="Search Online for Selected Device" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SearchOnlineCommand}"/>
+                        </DockPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding OnlineResults}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="170" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Package" Binding="{Binding PackageName}" Width="280" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="130" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="OS / Arch" Binding="{Binding Architecture}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Signature" Binding="{Binding SignatureInfo}" Width="180" IsReadOnly="True"/>
+                                <DataGridTemplateColumn Header="Action" Width="130">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Open / Download" Style="{StaticResource SecondaryButtonStyle}" Padding="8,4"
+                                                    Command="{Binding DataContext.QueueDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 7. Download Manager -->
+                <TabItem Tag="Download Manager">
+                    <DataGrid ItemsSource="{Binding Downloads}" Style="{StaticResource DarkDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Package" Binding="{Binding PackageName}" Width="240" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Progress" Binding="{Binding ProgressPercent, StringFormat={}{0:F1}%}" Width="90" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="SHA-256" Binding="{Binding ActualSha256}" Width="*" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <!-- 8. Driver Repository -->
+                <TabItem Tag="Driver Repository">
+                    <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="Offline Driver Repository Status" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <TextBlock Text="{Binding RepoHealth.RepositoryRoot, StringFormat=Root Directory: {0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.DatabasePath, StringFormat=Index Database: {0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.DriversFolderPath, StringFormat=Drivers Folder: {0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.SoftwareFolderPath, StringFormat=Software Folder: {0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.DriverPackArchiveCount, StringFormat=DriverPack .7z Archives: {0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.IndexedDevicesCount, StringFormat=Indexed Hardware IDs: {0:N0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.IndexedDriversCount, StringFormat=Indexed Driver Packages: {0:N0}}" Margin="0,3"/>
+                            <TextBlock Text="{Binding RepoHealth.StatusSummary, StringFormat=Status: {0}}" Foreground="{StaticResource SuccessBrush}" Margin="0,8,0,12"/>
+                            <Button Content="Refresh Repository Health" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding RefreshRepoCommand}"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+
+                <!-- 9. Driver Backup & Restore -->
+                <TabItem Tag="Driver Backup &amp; Restore">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button Content="Create Full Driver Backup" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding CreateBackupCommand}" Margin="0,0,10,0"/>
+                            <Button Content="Restore Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RestoreBackupCommand}"/>
+                        </StackPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Backup Name" Binding="{Binding BackupName}" Width="240" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" Width="150" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Drivers" Binding="{Binding DriverCount}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="OS" Binding="{Binding OsVersion}" Width="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Path" Binding="{Binding BackupPath}" Width="*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 10. Security Center -->
+                <TabItem Tag="Security Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Security Policy &amp; Trust Enforcement" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="{Binding OsInfo.SecureBootStatus, StringFormat=UEFI Secure Boot: {0}}" Margin="0,2"/>
+                                <TextBlock Text="{Binding OsInfo.HvciStatus, StringFormat=Memory Integrity (HVCI): {0}}" Margin="0,2"/>
+                                <TextBlock Text="{Binding Settings.BlockUnsignedDrivers, StringFormat=Block Unsigned / Tampered Drivers: {0}}" Margin="0,2"/>
+                                <Button Content="Export Diagnostic &amp; Security Log" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Left" Margin="0,10,0,0" Command="{Binding ExportDiagnosticsCommand}"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding Logs}" Style="{StaticResource DarkDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Time" Binding="{Binding Timestamp, StringFormat=HH:mm:ss}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 11. Installation History -->
+                <TabItem Tag="Installation History">
+                    <DataGrid ItemsSource="{Binding InstallationHistory}" Style="{StaticResource DarkDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="150" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding ItemType}" Width="100" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Item" Binding="{Binding ItemName}" Width="240" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Security" Binding="{Binding SecurityStatus}" Width="180" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="60" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Reboot" Binding="{Binding RebootRequired}" Width="70" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="Output" Binding="{Binding OutputSummary}" Width="*" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <!-- 12. Settings -->
+                <TabItem Tag="Settings">
+                    <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                        <StackPanel MaxWidth="650" HorizontalAlignment="Left">
+                            <TextBlock Text="Application &amp; Repository Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
+
+                            <TextBlock Text="DriverPack Repository Root" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Text="{Binding Settings.RepositoryRoot, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
+                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+
+                            <TextBlock Text="Driver Backup Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBox Text="{Binding Settings.BackupDirectory, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
+                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+
+                            <CheckBox Content="Block unsigned or catalog-mismatched drivers (Recommended)" IsChecked="{Binding Settings.BlockUnsignedDrivers}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                            <CheckBox Content="Require explicit user confirmation before any installation" IsChecked="{Binding Settings.RequireExplicitConsent}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                            <CheckBox Content="Enable online driver discovery (Microsoft Update Catalog &amp; OEM Portals)" IsChecked="{Binding Settings.EnableOnlineDiscovery}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,16"/>
+
+                            <Button Content="Save Settings" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+
+                <!-- 13. About -->
+                <TabItem Tag="About">
+                    <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="NextDriverFinder" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AccentHoverBrush}"/>
+                            <TextBlock Text="Native C# WPF (.NET Framework 4.6.2) Offline Driver &amp; Software Manager" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,14"/>
+                            <TextBlock Text="• Replaces the legacy HTA/MSHTML/ActiveX DriverPack Solution 17.10.14 interface with a native Windows desktop application." Margin="0,2"/>
+                            <TextBlock Text="• Queries the original index/db.sqlite database directly in-process using parameterized SQLite queries." Margin="0,2"/>
+                            <TextBlock Text="• Uses Windows SetupAPI, WinVerifyTrust catalog verification, and PnPUtil for secure driver management." Margin="0,2"/>
+                            <TextBlock Text="• Supported OS: Windows 7 SP1, Windows 8, Windows 8.1, Windows 10 (x86/x64), and Windows 11 (x64)." Margin="0,2"/>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+            </TabControl>
+
+            <!-- Bottom Status Bar -->
+            <Border Grid.Row="2" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0">
+                <DockPanel>
+                    <ProgressBar DockPanel.Dock="Right" Width="140" Height="10" IsIndeterminate="True" VerticalAlignment="Center"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </DockPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>
