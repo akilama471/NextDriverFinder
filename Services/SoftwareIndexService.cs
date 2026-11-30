@@ -66,7 +66,13 @@ namespace NextDriverFinder.Services
 
                 try
                 {
-                    return ReadFromDatabaseInternal(repositoryRoot, dbPath, cancellationToken);
+                    var existing = ReadFromDatabaseInternal(repositoryRoot, dbPath, cancellationToken);
+                    if (existing.Count == 0 && HasAnyProgramFiles(repositoryRoot))
+                    {
+                        LoggingService.Instance.Warn("SoftwareDB", "software.sqlite has 0 entries while programs directory has files; rebuilding.");
+                        return RebuildDatabaseInternal(repositoryRoot, cancellationToken);
+                    }
+                    return existing;
                 }
                 catch (Exception ex)
                 {
@@ -135,10 +141,17 @@ namespace NextDriverFinder.Services
                 foreach (var filePath in files)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var pkg = InspectProgramFile(filePath);
-                    string sha = SecurityValidationService.ComputeSha256(filePath);
-                    UpsertRow(cmd, pkg, sha);
-                    scanned.Add(pkg);
+                    try
+                    {
+                        var pkg = InspectProgramFile(filePath);
+                        string sha = SecurityValidationService.ComputeSha256(filePath);
+                        UpsertRow(cmd, pkg, sha);
+                        scanned.Add(pkg);
+                    }
+                    catch (Exception ex)
+                    {
+                        LoggingService.Instance.Warn("SoftwareDB", $"Skipped '{filePath}' during index: {ex.Message}");
+                    }
                 }
                 tx.Commit();
             }
@@ -295,6 +308,19 @@ ON CONFLICT(ExecutablePath) DO UPDATE SET
             cmd.Parameters.AddWithValue("@sha", sha256 ?? string.Empty);
             cmd.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("O"));
             cmd.ExecuteNonQuery();
+        }
+
+        private bool HasAnyProgramFiles(string repositoryRoot)
+        {
+            string programsDir = GetProgramsDirectory(repositoryRoot);
+            if (string.IsNullOrWhiteSpace(programsDir) || !Directory.Exists(programsDir))
+                return false;
+            return Directory.EnumerateFiles(programsDir, "*.*", SearchOption.AllDirectories)
+                .Any(f =>
+                {
+                    string ext = Path.GetExtension(f).ToLowerInvariant();
+                    return ext == ".exe" || ext == ".msi";
+                });
         }
 
         private static SQLiteConnection OpenConnection(string dbPath)

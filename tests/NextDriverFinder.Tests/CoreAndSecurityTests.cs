@@ -216,6 +216,16 @@ INSERT INTO Usable VALUES (X'0102', X'BB01', '10.0x64', NULL, NULL, 3.0, 3.0);
             var loadedAgain = await svc.LoadOrCreateAsync(repoRoot);
             Assert.AreEqual(2, loadedAgain.Count);
 
+            // Empty software.sqlite self-heals when programs/ has files
+            using (var conn = new SQLiteConnection($"Data Source={dbPath};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("DELETE FROM SoftwarePrograms;", conn))
+                    cmd.ExecuteNonQuery();
+            }
+            var healed = await svc.LoadOrCreateAsync(repoRoot);
+            Assert.AreEqual(2, healed.Count);
+
             // Adding a file outside programs/ must be rejected
             string outsideExe = Path.Combine(_tempDir, "Outside.exe");
             File.WriteAllText(outsideExe, "outside");
