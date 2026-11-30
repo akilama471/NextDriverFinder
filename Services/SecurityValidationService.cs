@@ -26,9 +26,24 @@ namespace NextDriverFinder.Services
                 };
             }
 
-            var result = VerifyAuthenticodeFile(filePath);
+            var result = VerifyAuthenticodeFile(filePath, checkRevocationOnline: true);
             result.Sha256 = ComputeSha256(filePath);
             return result;
+        }
+
+        public SecurityValidationResult ValidateExecutableQuick(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return new SecurityValidationResult
+                {
+                    Status = TrustStatus.Unknown,
+                    IsEligibleForInstall = false,
+                    Summary = "File not found."
+                };
+            }
+
+            return VerifyAuthenticodeFile(filePath, checkRevocationOnline: false);
         }
 
         public SecurityValidationResult ValidateDriverPackage(string extractedDriverDir, string infFileName, InfMetadata infMeta, OsEnvironmentInfo osInfo)
@@ -84,7 +99,7 @@ namespace NextDriverFinder.Services
             }
 
             // 1. Verify the .cat file's Authenticode signature
-            var catTrust = VerifyAuthenticodeFile(catPath);
+            var catTrust = VerifyAuthenticodeFile(catPath, checkRevocationOnline: true);
             result.Status = catTrust.Status;
             result.Publisher = catTrust.Publisher;
             result.Issuer = catTrust.Issuer;
@@ -128,7 +143,7 @@ namespace NextDriverFinder.Services
             return result;
         }
 
-        private SecurityValidationResult VerifyAuthenticodeFile(string filePath)
+        private SecurityValidationResult VerifyAuthenticodeFile(string filePath, bool checkRevocationOnline = true)
         {
             var result = new SecurityValidationResult();
 
@@ -150,11 +165,11 @@ namespace NextDriverFinder.Services
                 {
                     cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WINTRUST_DATA)),
                     dwUIChoice = NativeMethods.WTD_UI_NONE,
-                    fdwRevocationChecks = NativeMethods.WTD_REVOKE_WHOLECHAIN,
+                    fdwRevocationChecks = checkRevocationOnline ? NativeMethods.WTD_REVOKE_WHOLECHAIN : 0,
                     dwUnionChoice = NativeMethods.WTD_CHOICE_FILE,
                     pInfoStruct = pFileInfo,
                     dwStateAction = NativeMethods.WTD_STATEACTION_VERIFY,
-                    dwProvFlags = NativeMethods.WTD_SAFER_FLAG
+                    dwProvFlags = NativeMethods.WTD_SAFER_FLAG | (checkRevocationOnline ? 0u : 0x00001000u) // WTD_CACHE_ONLY_URL_RETRIEVAL
                 };
 
                 pTrustData = Marshal.AllocHGlobal(Marshal.SizeOf(trustData));

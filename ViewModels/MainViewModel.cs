@@ -535,18 +535,25 @@ namespace NextDriverFinder.ViewModels
 
         private async Task LoadSoftwareAsync()
         {
+            if (IsBusy) return;
+            IsBusy = true;
+            StatusMessage = "Loading software catalog from index\\software.sqlite...";
             try
             {
                 var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
                 SoftwarePackages.Clear();
                 foreach (var p in list) SoftwarePackages.Add(p);
                 OnPropertyChanged(nameof(SoftwareCount));
-                StatusMessage = $"Loaded {list.Count} software package(s).";
+                StatusMessage = $"Loaded {list.Count} software package(s) from index\\software.sqlite.";
             }
             catch (Exception ex)
             {
                 LoggingService.Instance.Error("Software", "Failed to load software packages", ex);
                 StatusMessage = $"Software load error: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
             }
         }
 

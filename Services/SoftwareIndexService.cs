@@ -180,7 +180,7 @@ ORDER BY Name;";
                         if (!IsInsideProgramsDirectory(repositoryRoot, exePath) || !File.Exists(exePath))
                             continue;
 
-                        var sec = _security.ValidateExecutable(exePath);
+                        var sec = _security.ValidateExecutableQuick(exePath);
                         string name = reader["Name"]?.ToString() ?? Path.GetFileNameWithoutExtension(exePath);
                         string fileStem = Path.GetFileNameWithoutExtension(exePath);
 
@@ -213,7 +213,7 @@ ORDER BY Name;";
         {
             var fi = new FileInfo(filePath);
             var verInfo = FileVersionInfo.GetVersionInfo(filePath);
-            var sec = _security.ValidateExecutable(filePath);
+            var sec = _security.ValidateExecutableQuick(filePath);
 
             string name = !string.IsNullOrWhiteSpace(verInfo.ProductName)
                 ? verInfo.ProductName.Trim()

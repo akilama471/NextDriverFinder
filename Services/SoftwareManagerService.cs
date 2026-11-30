@@ -14,9 +14,11 @@ namespace NextDriverFinder.Services
     public class SoftwareManagerService
     {
         private readonly SoftwareIndexService _softwareIndex;
+        private readonly SecurityValidationService _security;
 
         public SoftwareManagerService(DriverIndexService indexService, SecurityValidationService security)
         {
+            _security = security;
             _softwareIndex = new SoftwareIndexService(indexService, security);
         }
 
@@ -65,6 +67,8 @@ namespace NextDriverFinder.Services
                 return record;
             }
 
+            // Re-run full online-revocation Authenticode + SHA-256 verification right before execution
+            package.SecurityResult = _security.ValidateExecutable(package.PackagePath);
             if (package.SecurityResult == null || !package.SecurityResult.IsEligibleForInstall)
             {
                 record.Success = false;
