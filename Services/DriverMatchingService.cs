@@ -37,6 +37,7 @@ namespace NextDriverFinder.Services
 
                 string systemKey = osInfo.DriverPackSystemKey;
                 int buildFilter = osInfo.DriverPackBuildFilter;
+                var machineMarkers = BuildMachineMarkers(osInfo);
                 var customEntries = LoadCustomIndex(repositoryRoot);
 
                 // Identify composite webcam MI_xx child mainIds to skip duplicate parent entries (DriverSelector.setSkipFlag)
@@ -146,9 +147,11 @@ namespace NextDriverFinder.Services
                         }
                     }
 
-                    // Filter out candidates whose .7z/.zip/.cab pack file is missing on disk
+                    // Filter out candidates whose .7z/.zip/.cab pack file is missing, disallowed by markers, or missing dependencies
                     device.CandidateDrivers = candidates
                         .Where(c => File.Exists(c.ArchivePath))
+                        .Where(c => PassesMarkerFilter(c, machineMarkers))
+                        .Where(c => DependenciesSatisfied(c, dbPath, driversFolder, normalizedIds, mainIds, systemKey, buildFilter, cancellationToken))
                         .OrderByDescending(c => c.ConfidenceScore)
                         .ThenByDescending(c => ParseVersionSafe(c.Version))
                         .ToList();
@@ -215,6 +218,58 @@ namespace NextDriverFinder.Services
             if (string.IsNullOrWhiteSpace(versionStr)) return null;
             var cleaned = versionStr.Trim().Split(' ')[0];
             return Version.TryParse(cleaned, out Version v) ? v : null;
+        }
+
+        private static HashSet<string> BuildMachineMarkers(OsEnvironmentInfo osInfo)
+        {
+            var markers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (osInfo == null) return markers;
+            if (!string.IsNullOrWhiteSpace(osInfo.ComputerManufacturer))
+            {
+                foreach (var word in osInfo.ComputerManufacturer.ToLowerInvariant().Split(new[] { ' ', ',', '.' }, StringSplitOptions.RemoveEmptyEntries))
+                    markers.Add(word);
+            }
+            if (!string.IsNullOrWhiteSpace(osInfo.DriverPackSystemKey))
+                markers.Add(osInfo.DriverPackSystemKey.ToLowerInvariant());
+            return markers;
+        }
+
+        private static bool PassesMarkerFilter(DriverCandidate candidate, HashSet<string> machineMarkers)
+        {
+            if (candidate.DisallowMarkers != null && candidate.DisallowMarkers.Count > 0)
+            {
+                if (candidate.DisallowMarkers.Any(m => machineMarkers.Contains(m)))
+                    return false;
+            }
+            if (candidate.AllowMarkers != null && candidate.AllowMarkers.Count > 0)
+            {
+                if (!candidate.AllowMarkers.All(m => machineMarkers.Contains(m)))
+                    return false;
+            }
+            return true;
+        }
+
+        private bool DependenciesSatisfied(
+            DriverCandidate candidate,
+            string dbPath,
+            string driversFolder,
+            List<string> normalizedIds,
+            List<string> mainIds,
+            string systemKey,
+            int buildFilter,
+            CancellationToken cancellationToken)
+        {
+            if (candidate.Dependencies == null || candidate.Dependencies.Count == 0)
+                return true;
+
+            var lookupIds = normalizedIds.Concat(mainIds).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var dep in candidate.Dependencies)
+            {
+                var resolved = _indexService.QueryDependencyCandidate(dbPath, driversFolder, lookupIds, systemKey, buildFilter, dep.Pack, dep.Directory, cancellationToken);
+                if (resolved == null || !File.Exists(resolved.ArchivePath))
+                    return false;
+            }
+            return true;
         }
 
         private static List<CustomDriverIndexEntry> LoadCustomIndex(string repositoryRoot)

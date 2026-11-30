@@ -94,6 +94,7 @@ namespace NextDriverFinder.ViewModels
             RefreshRepoCommand = new AsyncRelayCommand(_ => RefreshRepositoryAsync());
             ImportDriverPackageCommand = new AsyncRelayCommand(_ => ImportDriverPackageAsync(), _ => !IsBusy);
             SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
+            BrowseFolderCommand = new RelayCommand(p => BrowseFolder(p as string));
             ExportDiagnosticsCommand = new RelayCommand(_ => ExportDiagnostics());
 
             SelectedSection = "Dashboard";
@@ -145,7 +146,23 @@ namespace NextDriverFinder.ViewModels
         public AppSettings Settings
         {
             get => _settings;
-            set => SetProperty(ref _settings, value);
+            set
+            {
+                if (SetProperty(ref _settings, value))
+                    OnPropertyChanged(nameof(AllowedSoftwareArgsText));
+            }
+        }
+
+        public string AllowedSoftwareArgsText
+        {
+            get => Settings?.AllowedSoftwareArgs != null ? string.Join(" ", Settings.AllowedSoftwareArgs) : string.Empty;
+            set
+            {
+                if (Settings == null) return;
+                Settings.AllowedSoftwareArgs = (value ?? string.Empty)
+                    .Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                OnPropertyChanged();
+            }
         }
 
         private DeviceInfo _selectedDevice;
@@ -229,6 +246,7 @@ namespace NextDriverFinder.ViewModels
         public ICommand RefreshRepoCommand { get; }
         public ICommand ImportDriverPackageCommand { get; }
         public ICommand SaveSettingsCommand { get; }
+        public ICommand BrowseFolderCommand { get; }
         public ICommand ExportDiagnosticsCommand { get; }
 
         private async Task InitializeAsync()
@@ -677,6 +695,24 @@ namespace NextDriverFinder.ViewModels
             _settingsService.Save(Settings);
             _ = RefreshRepositoryAsync();
             StatusMessage = "Settings saved.";
+        }
+
+        private void BrowseFolder(string target)
+        {
+            using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dlg.Description = $"Select {target} Directory";
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+                switch (target)
+                {
+                    case "Repository": Settings.RepositoryRoot = dlg.SelectedPath; break;
+                    case "Backup": Settings.BackupDirectory = dlg.SelectedPath; break;
+                    case "Download": Settings.DownloadDirectory = dlg.SelectedPath; break;
+                    case "Quarantine": Settings.QuarantineDirectory = dlg.SelectedPath; break;
+                }
+                OnPropertyChanged(nameof(Settings));
+            }
         }
 
         private void ExportDiagnostics()

@@ -132,6 +132,8 @@ SELECT
     dr.pack,
     dr.directory,
     dr.inf,
+    dr.allow,
+    dr.disallow,
     dr.resources,
     dr.dependencies,
     s.name AS SectionName,
@@ -188,7 +190,10 @@ LIMIT 50;";
                                 Rank = reader["MatchRank"] != DBNull.Value ? Convert.ToDouble(reader["MatchRank"]) : 0,
                                 IsFailover = !strictDeviceId,
                                 ArchivePath = archivePath,
-                                Resources = ParseJsonArray(reader["resources"]?.ToString())
+                                AllowMarkers = ParseJsonArray(reader["allow"]?.ToString()),
+                                DisallowMarkers = ParseJsonArray(reader["disallow"]?.ToString()),
+                                Resources = ParseJsonArray(reader["resources"]?.ToString()),
+                                Dependencies = ParseDependencies(reader["dependencies"]?.ToString())
                             };
 
                             results.Add(candidate);
@@ -215,6 +220,47 @@ LIMIT 50;";
             {
                 return new List<string>();
             }
+        }
+
+        private static List<DriverDependencyRef> ParseDependencies(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new List<DriverDependencyRef>();
+            try
+            {
+                return JsonConvert.DeserializeObject<List<DriverDependencyRef>>(json) ?? new List<DriverDependencyRef>();
+            }
+            catch
+            {
+                return new List<DriverDependencyRef>();
+            }
+        }
+
+        public DriverCandidate QueryDependencyCandidate(
+            string dbPath,
+            string driversFolder,
+            IReadOnlyList<string> ids,
+            string systemKey,
+            int buildFilter,
+            string pack,
+            string directory,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(pack) || string.IsNullOrWhiteSpace(directory))
+                return null;
+
+            var candidates = QueryCandidates(dbPath, driversFolder, ids, systemKey, buildFilter, strictDeviceId: true, cancellationToken);
+            var match = candidates.FirstOrDefault(c =>
+                string.Equals(c.Pack, pack, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(c.Directory, directory, StringComparison.OrdinalIgnoreCase));
+
+            if (match == null)
+            {
+                candidates = QueryCandidates(dbPath, driversFolder, ids, systemKey, buildFilter, strictDeviceId: false, cancellationToken);
+                match = candidates.FirstOrDefault(c =>
+                    string.Equals(c.Pack, pack, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(c.Directory, directory, StringComparison.OrdinalIgnoreCase));
+            }
+            return match;
         }
 
         private static SQLiteConnection OpenReadOnlyConnection(string dbPath)

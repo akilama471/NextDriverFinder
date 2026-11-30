@@ -438,25 +438,66 @@
 
                 <!-- 12. Settings -->
                 <TabItem Tag="Settings">
-                    <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                        <StackPanel MaxWidth="650" HorizontalAlignment="Left">
-                            <TextBlock Text="Application &amp; Repository Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                            <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                                <TextBlock Text="Application &amp; Repository Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
 
-                            <TextBlock Text="DriverPack Repository Root" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <TextBox Text="{Binding Settings.RepositoryRoot, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
-                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+                                <TextBlock Text="DriverPack Repository Root" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.RepositoryRoot, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Repository"/>
+                                </Grid>
 
-                            <TextBlock Text="Driver Backup Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <TextBox Text="{Binding Settings.BackupDirectory, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
-                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+                                <TextBlock Text="Driver Backup Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.BackupDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Backup"/>
+                                </Grid>
 
-                            <CheckBox Content="Block unsigned or catalog-mismatched drivers (Recommended)" IsChecked="{Binding Settings.BlockUnsignedDrivers}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                            <CheckBox Content="Require explicit user confirmation before any installation" IsChecked="{Binding Settings.RequireExplicitConsent}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                            <CheckBox Content="Enable online driver discovery (Microsoft Update Catalog &amp; OEM Portals)" IsChecked="{Binding Settings.EnableOnlineDiscovery}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,16"/>
+                                <TextBlock Text="Download Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.DownloadDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Download"/>
+                                </Grid>
 
-                            <Button Content="Save Settings" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}"/>
-                        </StackPanel>
-                    </Border>
+                                <TextBlock Text="Quarantine Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.QuarantineDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Quarantine"/>
+                                </Grid>
+
+                                <TextBlock Text="Allowed Software Installer Arguments (space-separated allowlist)" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBox Text="{Binding AllowedSoftwareArgsText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,14"/>
+
+                                <CheckBox Content="Block unsigned or catalog-mismatched drivers (Recommended)" IsChecked="{Binding Settings.BlockUnsignedDrivers}" Margin="0,4"/>
+                                <CheckBox Content="Require explicit user confirmation before any installation" IsChecked="{Binding Settings.RequireExplicitConsent}" Margin="0,4"/>
+                                <CheckBox Content="Enable online driver discovery (Microsoft Update Catalog &amp; OEM Portals)" IsChecked="{Binding Settings.EnableOnlineDiscovery}" Margin="0,4,0,16"/>
+
+                                <Button Content="Save Settings" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}"/>
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
                 </TabItem>
 
                 <!-- 13. About -->

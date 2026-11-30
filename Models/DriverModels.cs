@@ -30,6 +30,8 @@ namespace NextDriverFinder.Models
         public int ConfidenceScore { get; set; }
         public string MatchExplanation { get; set; }
         public string Provider { get; set; }
+        public List<string> AllowMarkers { get; set; } = new List<string>();
+        public List<string> DisallowMarkers { get; set; } = new List<string>();
         public List<string> Resources { get; set; } = new List<string>();
         public List<DriverDependencyRef> Dependencies { get; set; } = new List<DriverDependencyRef>();
         public string ArchivePath { get; set; }
