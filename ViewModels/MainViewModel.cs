@@ -37,6 +37,7 @@ namespace NextDriverFinder.ViewModels
 
         private CancellationTokenSource _scanCts;
         private CancellationTokenSource _installCts;
+        private CancellationTokenSource _backupCts;
 
         public MainViewModel()
         {
@@ -87,7 +88,9 @@ namespace NextDriverFinder.ViewModels
             ResumeDownloadCommand = new AsyncRelayCommand(p => ResumeOrRetryDownloadAsync(p as DownloadItem, resume: true));
             CancelDownloadCommand = new RelayCommand(p => CancelDownload(p as DownloadItem));
             CreateBackupCommand = new AsyncRelayCommand(_ => CreateBackupAsync(), _ => !IsBusy);
+            AbortBackupCommand = new RelayCommand(_ => AbortBackup(), _ => IsBusy);
             RestoreBackupCommand = new AsyncRelayCommand(_ => RestoreSelectedBackupAsync(), _ => SelectedBackup != null && !IsBusy);
+            DeleteBackupCommand = new RelayCommand(_ => DeleteSelectedBackup(), _ => SelectedBackup != null && !IsBusy);
             RefreshRepoCommand = new AsyncRelayCommand(_ => RefreshRepositoryAsync());
             SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
             ExportDiagnosticsCommand = new RelayCommand(_ => ExportDiagnostics());
@@ -219,7 +222,9 @@ namespace NextDriverFinder.ViewModels
         public ICommand ResumeDownloadCommand { get; }
         public ICommand CancelDownloadCommand { get; }
         public ICommand CreateBackupCommand { get; }
+        public ICommand AbortBackupCommand { get; }
         public ICommand RestoreBackupCommand { get; }
+        public ICommand DeleteBackupCommand { get; }
         public ICommand RefreshRepoCommand { get; }
         public ICommand SaveSettingsCommand { get; }
         public ICommand ExportDiagnosticsCommand { get; }
@@ -535,13 +540,20 @@ namespace NextDriverFinder.ViewModels
 
         private async Task CreateBackupAsync()
         {
+            _backupCts?.Cancel();
+            _backupCts = new CancellationTokenSource();
             IsBusy = true;
             StatusMessage = "Creating driver backup...";
             try
             {
-                var info = await _backupService.CreateBackupAsync(Settings.BackupDirectory, OsInfo);
+                var info = await _backupService.CreateBackupAsync(Settings.BackupDirectory, OsInfo, _backupCts.Token);
                 RefreshBackups();
                 StatusMessage = $"Backup created: {info.BackupName} ({info.DriverCount} drivers).";
+            }
+            catch (OperationCanceledException)
+            {
+                RefreshBackups();
+                StatusMessage = "Driver backup aborted by user.";
             }
             catch (Exception ex)
             {
@@ -550,6 +562,36 @@ namespace NextDriverFinder.ViewModels
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        private void AbortBackup()
+        {
+            _backupCts?.Cancel();
+            StatusMessage = "Aborting driver backup...";
+        }
+
+        private void DeleteSelectedBackup()
+        {
+            if (SelectedBackup == null) return;
+            var dlg = new ConfirmationDialog(
+                "Confirm Delete Backup",
+                "Are you sure you want to permanently delete this driver backup?",
+                $"Backup: {SelectedBackup.BackupName}\nOS: {SelectedBackup.OsVersion}\nDrivers: {SelectedBackup.DriverCount}\nPath: {SelectedBackup.BackupPath}",
+                "Delete Backup");
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                var name = SelectedBackup.BackupName;
+                _backupService.DeleteBackup(SelectedBackup);
+                RefreshBackups();
+                StatusMessage = $"Deleted backup '{name}'.";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Delete backup failed: {ex.Message}";
             }
         }
 
@@ -597,6 +639,7 @@ namespace NextDriverFinder.ViewModels
         {
             _scanCts?.Cancel();
             _installCts?.Cancel();
+            _backupCts?.Cancel();
             StatusMessage = "Cancellation requested...";
         }
 

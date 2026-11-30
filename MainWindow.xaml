@@ -373,7 +373,10 @@
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                             <Button Content="Create Full Driver Backup" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding CreateBackupCommand}" Margin="0,0,10,0"/>
-                            <Button Content="Restore Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RestoreBackupCommand}"/>
+                            <Button Content="Abort Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AbortBackupCommand}"
+                                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" Margin="0,0,10,0"/>
+                            <Button Content="Restore Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RestoreBackupCommand}" Margin="0,0,10,0"/>
+                            <Button Content="Delete Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding DeleteBackupCommand}"/>
                         </StackPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" Style="{StaticResource DarkDataGridStyle}">
                             <DataGrid.Columns>

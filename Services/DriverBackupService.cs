@@ -21,45 +21,70 @@ namespace NextDriverFinder.Services
             string targetDir = Path.Combine(backupRoot, backupName);
             Directory.CreateDirectory(targetDir);
 
-            string pnpUtil = DriverInstallationService.ResolvePnPUtilPath();
-
-            ProcessExecutionResult res;
-            if (osInfo.MajorVersion >= 10)
+            try
             {
-                res = await ProcessRunner.RunAsync(pnpUtil, $"/export-driver * \"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+                string pnpUtil = DriverInstallationService.ResolvePnPUtilPath();
+
+                ProcessExecutionResult res;
+                if (osInfo != null && osInfo.MajorVersion >= 10)
+                {
+                    res = await ProcessRunner.RunAsync(pnpUtil, $"/export-driver * \"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+                }
+                else if (osInfo != null && osInfo.MajorVersion == 6 && osInfo.MinorVersion >= 2)
+                {
+                    string dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
+                    res = await ProcessRunner.RunAsync(dism, $"/Online /Export-Driver /Destination:\"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    // Windows 7 SP1 fallback: copy third-party oem*.inf folders from DriverStore\FileRepository
+                    res = await Task.Run(() => ExportDriverStoreWin7(targetDir, cancellationToken), cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (res.ExitCode != 0)
+                {
+                    LoggingService.Instance.Warn("Backup", $"Driver backup completed with exit code {res.ExitCode}: {res.StandardError}");
+                }
+
+                var infCount = Directory.EnumerateFiles(targetDir, "*.inf", SearchOption.AllDirectories).Count();
+                long totalBytes = Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+
+                string osLabel = !string.IsNullOrWhiteSpace(osInfo?.FriendlyName)
+                    ? $"{osInfo.FriendlyName} ({osInfo.OsArchitecture})"
+                    : $"{Environment.OSVersion.VersionString}";
+
+                var info = new BackupPackageInfo
+                {
+                    BackupName = backupName,
+                    BackupPath = targetDir,
+                    CreatedAt = DateTime.Now,
+                    OsVersion = osLabel,
+                    DriverCount = infCount,
+                    TotalSizeBytes = totalBytes
+                };
+
+                File.WriteAllText(Path.Combine(targetDir, "backup_manifest.json"), JsonConvert.SerializeObject(info, Formatting.Indented));
+                LoggingService.Instance.Info("Backup", $"Created backup '{backupName}' with {infCount} drivers ({totalBytes / (1024.0 * 1024.0):F1} MB).");
+                return info;
             }
-            else if (osInfo.MajorVersion == 6 && osInfo.MinorVersion >= 2)
+            catch (OperationCanceledException)
             {
-                string dism = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
-                res = await ProcessRunner.RunAsync(dism, $"/Online /Export-Driver /Destination:\"{targetDir}\"", 600000, cancellationToken).ConfigureAwait(false);
+                LoggingService.Instance.Warn("Backup", $"Driver backup '{backupName}' aborted by user. Cleaning up partial directory.");
+                try { if (Directory.Exists(targetDir)) Directory.Delete(targetDir, true); } catch { }
+                throw;
             }
-            else
+        }
+
+        public void DeleteBackup(BackupPackageInfo backup)
+        {
+            if (backup == null || string.IsNullOrWhiteSpace(backup.BackupPath)) return;
+            if (Directory.Exists(backup.BackupPath))
             {
-                // Windows 7 SP1 fallback: copy third-party oem*.inf folders from DriverStore\FileRepository
-                res = await Task.Run(() => ExportDriverStoreWin7(targetDir, cancellationToken), cancellationToken).ConfigureAwait(false);
+                Directory.Delete(backup.BackupPath, true);
+                LoggingService.Instance.Info("Backup", $"Deleted backup '{backup.BackupName}' at '{backup.BackupPath}'.");
             }
-
-            if (res.ExitCode != 0)
-            {
-                LoggingService.Instance.Warn("Backup", $"Driver backup completed with exit code {res.ExitCode}: {res.StandardError}");
-            }
-
-            var infCount = Directory.EnumerateFiles(targetDir, "*.inf", SearchOption.AllDirectories).Count();
-            long totalBytes = Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
-
-            var info = new BackupPackageInfo
-            {
-                BackupName = backupName,
-                BackupPath = targetDir,
-                CreatedAt = DateTime.Now,
-                OsVersion = osInfo.FriendlyName,
-                DriverCount = infCount,
-                TotalSizeBytes = totalBytes
-            };
-
-            File.WriteAllText(Path.Combine(targetDir, "backup_manifest.json"), JsonConvert.SerializeObject(info, Formatting.Indented));
-            LoggingService.Instance.Info("Backup", $"Created backup '{backupName}' with {infCount} drivers ({totalBytes / (1024.0 * 1024.0):F1} MB).");
-            return info;
         }
 
         public List<BackupPackageInfo> ListBackups(string backupRoot)
@@ -88,7 +113,7 @@ namespace NextDriverFinder.Services
                     BackupName = Path.GetFileName(dir),
                     BackupPath = dir,
                     CreatedAt = Directory.GetCreationTime(dir),
-                    OsVersion = "Unknown",
+                    OsVersion = "Legacy / No Manifest",
                     DriverCount = infCount
                 });
             }
