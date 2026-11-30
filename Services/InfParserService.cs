@@ -39,19 +39,33 @@ namespace NextDriverFinder.Services
                     sections[currentSection].Add(line);
             }
 
+            var strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (sections.TryGetValue("Strings", out var stringLines))
+            {
+                foreach (var line in stringLines)
+                {
+                    var kv = SplitKeyValue(line);
+                    if (kv != null)
+                        strings[kv.Value.Key] = kv.Value.Value.Trim('"');
+                }
+            }
+
             if (sections.TryGetValue("Version", out var versionLines))
             {
+                string catDefault = null, catX86 = null, catX64 = null;
                 foreach (var line in versionLines)
                 {
                     var kv = SplitKeyValue(line);
                     if (kv == null) continue;
                     string key = kv.Value.Key.ToUpperInvariant();
-                    string val = kv.Value.Value.Trim('"');
+                    string val = ResolveStrings(kv.Value.Value.Trim('"'), strings);
 
                     if (key == "PROVIDER") meta.Provider = val;
                     else if (key == "CLASS") meta.ClassName = val;
                     else if (key == "CLASSGUID") meta.ClassGuid = val;
-                    else if (key.StartsWith("CATALOGFILE")) meta.CatalogFile = val;
+                    else if (key == "CATALOGFILE") catDefault = val;
+                    else if (key == "CATALOGFILE.NTAMD64") catX64 = val;
+                    else if (key == "CATALOGFILE.NTX86" || key == "CATALOGFILE.NT") catX86 = val;
                     else if (key == "DRIVERVER")
                     {
                         var parts = val.Split(',');
@@ -61,6 +75,7 @@ namespace NextDriverFinder.Services
                             meta.DriverVersion = parts[1].Trim();
                     }
                 }
+                meta.CatalogFile = (Environment.Is64BitOperatingSystem ? (catX64 ?? catDefault ?? catX86) : (catX86 ?? catDefault ?? catX64));
             }
 
             if (sections.TryGetValue("Manufacturer", out var mfgLines))
@@ -131,6 +146,13 @@ namespace NextDriverFinder.Services
             return new KeyValuePair<string, string>(
                 line.Substring(0, idx).Trim(),
                 line.Substring(idx + 1).Trim());
+        }
+
+        private static string ResolveStrings(string value, Dictionary<string, string> strings)
+        {
+            if (string.IsNullOrEmpty(value) || strings.Count == 0) return value;
+            return Regex.Replace(value, @"%([^%]+)%", m =>
+                strings.TryGetValue(m.Groups[1].Value, out string resolved) ? resolved : m.Value);
         }
     }
 }
