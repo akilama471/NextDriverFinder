@@ -147,11 +147,41 @@ namespace NextDriverFinder.Services
         }
     }
 
+    public class DriverPackWebCatalogProvider : IOnlineDriverProvider
+    {
+        public string ProviderName => "DriverPack Web Catalog";
+
+        public Task<List<OnlineDriverResult>> SearchAsync(DeviceInfo device, OsEnvironmentInfo osInfo, CancellationToken cancellationToken)
+        {
+            var results = new List<OnlineDriverResult>();
+            string hwid = device.PrimaryHardwareId;
+            if (string.IsNullOrWhiteSpace(hwid)) return Task.FromResult(results);
+
+            string url = $"https://drp.su/en/hwids/{Uri.EscapeDataString(hwid)}";
+            results.Add(new OnlineDriverResult
+            {
+                Source = ProviderName,
+                PackageName = $"DriverPack Catalog Lookup: {hwid}",
+                Provider = "DriverPack (drp.su)",
+                Version = "Web Catalog",
+                SupportedOs = osInfo.FriendlyName,
+                Architecture = osInfo.OsArchitecture,
+                DownloadUrl = url,
+                SignatureInfo = "Manual Browser Lookup (Validate on Import)",
+                HardwareId = hwid,
+                IsDirectDownload = false
+            });
+
+            return Task.FromResult(results);
+        }
+    }
+
     public class OnlineDiscoveryService
     {
         private readonly List<IOnlineDriverProvider> _providers = new List<IOnlineDriverProvider>
         {
             new MicrosoftUpdateCatalogProvider(),
+            new DriverPackWebCatalogProvider(),
             new ManufacturerPortalProvider()
         };
 

@@ -37,6 +37,7 @@ namespace NextDriverFinder.ViewModels
 
         private CancellationTokenSource _scanCts;
         private CancellationTokenSource _installCts;
+        private CancellationTokenSource _backupCts;
 
         public MainViewModel()
         {
@@ -65,6 +66,9 @@ namespace NextDriverFinder.ViewModels
             DevicesView = CollectionViewSource.GetDefaultView(Devices);
             DevicesView.Filter = FilterDevice;
 
+            SoftwareView = CollectionViewSource.GetDefaultView(SoftwarePackages);
+            SoftwareView.Filter = FilterSoftware;
+
             LoggingService.Instance.EntryAdded += entry =>
             {
                 Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
@@ -78,15 +82,28 @@ namespace NextDriverFinder.ViewModels
             CancelOperationCommand = new RelayCommand(_ => CancelCurrentOperation(), _ => IsBusy);
             InstallSingleDriverCommand = new AsyncRelayCommand(_ => InstallSingleDriverAsync(), _ => SelectedDevice?.RecommendedDriver != null && !IsBusy);
             InstallSelectedDriversCommand = new AsyncRelayCommand(_ => InstallSelectedDriversAsync(), _ => Devices.Any(d => d.IsSelectedForInstall && d.RecommendedDriver != null) && !IsBusy);
+            RetryFailedDriversCommand = new AsyncRelayCommand(_ => RetryFailedDriversAsync(), _ => FailedDrivers.Count > 0 && !IsBusy);
+            SelectAllActionableDriversCommand = new RelayCommand(_ => SelectAllActionableDrivers(), _ => Devices.Any(d => d.RecommendedDriver != null && d.Status != DeviceDriverStatus.UpToDate));
+            ClearDriverSelectionCommand = new RelayCommand(_ => ClearDriverSelection(), _ => Devices.Any(d => d.IsSelectedForInstall));
             ScanSoftwareCommand = new AsyncRelayCommand(_ => LoadSoftwareAsync(), _ => !IsBusy);
+            RebuildSoftwareDbCommand = new AsyncRelayCommand(_ => RebuildSoftwareDbAsync(), _ => !IsBusy);
+            AddSoftwareCommand = new AsyncRelayCommand(_ => AddSoftwareAsync(), _ => !IsBusy);
+            EditSoftwareCommand = new AsyncRelayCommand(_ => EditSoftwareAsync(), _ => SelectedSoftware != null && !IsBusy);
             InstallSelectedSoftwareCommand = new AsyncRelayCommand(_ => InstallSelectedSoftwareAsync(), _ => SoftwarePackages.Any(s => s.IsSelected) && !IsBusy);
             SearchOnlineCommand = new AsyncRelayCommand(_ => SearchOnlineAsync(), _ => SelectedDevice != null && !IsBusy);
             OpenOnlineUrlCommand = new RelayCommand(p => OpenUrl(p as OnlineDriverResult));
             QueueDownloadCommand = new AsyncRelayCommand(p => QueueAndDownloadAsync(p as OnlineDriverResult));
+            PauseDownloadCommand = new RelayCommand(p => PauseDownload(p as DownloadItem));
+            ResumeDownloadCommand = new AsyncRelayCommand(p => ResumeOrRetryDownloadAsync(p as DownloadItem, resume: true));
+            CancelDownloadCommand = new RelayCommand(p => CancelDownload(p as DownloadItem));
             CreateBackupCommand = new AsyncRelayCommand(_ => CreateBackupAsync(), _ => !IsBusy);
+            AbortBackupCommand = new RelayCommand(_ => AbortBackup(), _ => IsBusy);
             RestoreBackupCommand = new AsyncRelayCommand(_ => RestoreSelectedBackupAsync(), _ => SelectedBackup != null && !IsBusy);
+            DeleteBackupCommand = new RelayCommand(_ => DeleteSelectedBackup(), _ => SelectedBackup != null && !IsBusy);
             RefreshRepoCommand = new AsyncRelayCommand(_ => RefreshRepositoryAsync());
+            ImportDriverPackageCommand = new AsyncRelayCommand(_ => ImportDriverPackageAsync(), _ => !IsBusy);
             SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
+            BrowseFolderCommand = new RelayCommand(p => BrowseFolder(p as string));
             ExportDiagnosticsCommand = new RelayCommand(_ => ExportDiagnostics());
 
             SelectedSection = "Dashboard";
@@ -97,11 +114,15 @@ namespace NextDriverFinder.ViewModels
         public ObservableCollection<DeviceInfo> Devices { get; } = new ObservableCollection<DeviceInfo>();
         public ICollectionView DevicesView { get; }
         public ObservableCollection<SoftwarePackage> SoftwarePackages { get; } = new ObservableCollection<SoftwarePackage>();
+        public ICollectionView SoftwareView { get; }
         public ObservableCollection<OnlineDriverResult> OnlineResults { get; } = new ObservableCollection<OnlineDriverResult>();
         public ObservableCollection<DownloadItem> Downloads { get; } = new ObservableCollection<DownloadItem>();
         public ObservableCollection<BackupPackageInfo> Backups { get; } = new ObservableCollection<BackupPackageInfo>();
         public ObservableCollection<InstallationRecord> InstallationHistory { get; } = new ObservableCollection<InstallationRecord>();
         public ObservableCollection<LogEntry> Logs { get; } = new ObservableCollection<LogEntry>();
+        public List<DeviceInfo> FailedDrivers { get; } = new List<DeviceInfo>();
+        public int FailedDriversCount => FailedDrivers.Count;
+        public bool HasFailedDrivers => FailedDrivers.Count > 0;
 
         public List<string> CategoryFilters { get; } = new List<string>
         {
@@ -124,7 +145,11 @@ namespace NextDriverFinder.ViewModels
         public OsEnvironmentInfo OsInfo
         {
             get => _osInfo;
-            set => SetProperty(ref _osInfo, value);
+            set
+            {
+                if (SetProperty(ref _osInfo, value))
+                    SoftwareView?.Refresh();
+            }
         }
 
         private RepositoryHealthInfo _repoHealth;
@@ -138,7 +163,23 @@ namespace NextDriverFinder.ViewModels
         public AppSettings Settings
         {
             get => _settings;
-            set => SetProperty(ref _settings, value);
+            set
+            {
+                if (SetProperty(ref _settings, value))
+                    OnPropertyChanged(nameof(AllowedSoftwareArgsText));
+            }
+        }
+
+        public string AllowedSoftwareArgsText
+        {
+            get => Settings?.AllowedSoftwareArgs != null ? string.Join(" ", Settings.AllowedSoftwareArgs) : string.Empty;
+            set
+            {
+                if (Settings == null) return;
+                Settings.AllowedSoftwareArgs = (value ?? string.Empty)
+                    .Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                OnPropertyChanged();
+            }
         }
 
         private DeviceInfo _selectedDevice;
@@ -146,6 +187,20 @@ namespace NextDriverFinder.ViewModels
         {
             get => _selectedDevice;
             set => SetProperty(ref _selectedDevice, value);
+        }
+
+        private SoftwarePackage _selectedSoftware;
+        public SoftwarePackage SelectedSoftware
+        {
+            get => _selectedSoftware;
+            set => SetProperty(ref _selectedSoftware, value);
+        }
+
+        private bool _showCompatibleSoftwareOnly = true;
+        public bool ShowCompatibleSoftwareOnly
+        {
+            get => _showCompatibleSoftwareOnly;
+            set { if (SetProperty(ref _showCompatibleSoftwareOnly, value)) SoftwareView.Refresh(); }
         }
 
         private BackupPackageInfo _selectedBackup;
@@ -180,7 +235,11 @@ namespace NextDriverFinder.ViewModels
         public bool IsBusy
         {
             get => _isBusy;
-            set => SetProperty(ref _isBusy, value);
+            set
+            {
+                if (SetProperty(ref _isBusy, value))
+                    CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         private string _statusMessage = "Ready.";
@@ -203,29 +262,82 @@ namespace NextDriverFinder.ViewModels
         public ICommand CancelOperationCommand { get; }
         public ICommand InstallSingleDriverCommand { get; }
         public ICommand InstallSelectedDriversCommand { get; }
+        public ICommand RetryFailedDriversCommand { get; }
+        public ICommand SelectAllActionableDriversCommand { get; }
+        public ICommand ClearDriverSelectionCommand { get; }
         public ICommand ScanSoftwareCommand { get; }
+        public ICommand RebuildSoftwareDbCommand { get; }
+        public ICommand AddSoftwareCommand { get; }
+        public ICommand EditSoftwareCommand { get; }
         public ICommand InstallSelectedSoftwareCommand { get; }
         public ICommand SearchOnlineCommand { get; }
         public ICommand OpenOnlineUrlCommand { get; }
         public ICommand QueueDownloadCommand { get; }
+        public ICommand PauseDownloadCommand { get; }
+        public ICommand ResumeDownloadCommand { get; }
+        public ICommand CancelDownloadCommand { get; }
         public ICommand CreateBackupCommand { get; }
+        public ICommand AbortBackupCommand { get; }
         public ICommand RestoreBackupCommand { get; }
+        public ICommand DeleteBackupCommand { get; }
         public ICommand RefreshRepoCommand { get; }
+        public ICommand ImportDriverPackageCommand { get; }
         public ICommand SaveSettingsCommand { get; }
+        public ICommand BrowseFolderCommand { get; }
         public ICommand ExportDiagnosticsCommand { get; }
 
         private async Task InitializeAsync()
         {
-            Settings = _settingsService.Load();
-            OsInfo = await Task.Run(() => _osService.Detect());
-            await RefreshRepositoryAsync();
-            RefreshBackups();
-            await LoadSoftwareAsync();
+            try
+            {
+                Settings = _settingsService.Load();
+                OsInfo = await Task.Run(() => _osService.Detect());
+                await RefreshRepositoryAsync();
+                RefreshBackups();
+                await LoadSoftwareAsync();
+            }
+            catch (Exception ex)
+            {
+                LoggingService.Instance.Error("Startup", "Initialization failed", ex);
+                StatusMessage = $"Initialization warning: {ex.Message}";
+            }
         }
 
         private async Task RefreshRepositoryAsync()
         {
             RepoHealth = await _indexService.InspectRepositoryAsync(Settings.RepositoryRoot);
+        }
+
+        private async Task ImportDriverPackageAsync()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select Downloaded Driver Archive to Validate & Import",
+                Filter = "Driver Archives (*.zip;*.7z;*.cab)|*.zip;*.7z;*.cab|All Files (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            IsBusy = true;
+            StatusMessage = $"Validating and importing '{Path.GetFileName(dlg.FileName)}'...";
+            try
+            {
+                var res = await _repoUpdateService.IngestDownloadedPackageAsync(dlg.FileName, Settings, OsInfo);
+                await RefreshRepositoryAsync();
+                StatusMessage = res.Summary;
+                MessageBox.Show(
+                    res.Summary,
+                    res.Accepted ? "Driver Package Imported" : "Package Quarantined",
+                    MessageBoxButton.OK,
+                    res.Accepted ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Import failed: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
         }
 
         private void RefreshBackups()
@@ -250,7 +362,17 @@ namespace NextDriverFinder.ViewModels
 
                 Devices.Clear();
                 foreach (var d in scanned.OrderBy(x => x.Category).ThenBy(x => x.Name))
+                {
+                    d.PropertyChanged += (s, e) =>
+                    {
+                        if (e.PropertyName == nameof(DeviceInfo.IsSelectedForInstall))
+                        {
+                            OnPropertyChanged(nameof(PendingInstallCount));
+                            CommandManager.InvalidateRequerySuggested();
+                        }
+                    };
                     Devices.Add(d);
+                }
 
                 RaiseDashboardCounters();
                 DevicesView.Refresh();
@@ -304,6 +426,13 @@ namespace NextDriverFinder.ViewModels
             {
                 var rec = await _installService.PrepareAndInstallDriverAsync(SelectedDevice, drv, OsInfo, Settings.BlockUnsignedDrivers, _installCts.Token);
                 InstallationHistory.Insert(0, rec);
+                if (rec.Success)
+                {
+                    SelectedDevice.Status = DeviceDriverStatus.UpToDate;
+                    SelectedDevice.IsSelectedForInstall = false;
+                    RaiseDashboardCounters();
+                    DevicesView.Refresh();
+                }
                 StatusMessage = rec.Success
                     ? (rec.RebootRequired ? $"Installed {SelectedDevice.Name}. Reboot required to complete." : $"Installed {SelectedDevice.Name} successfully.")
                     : $"Failed: {rec.OutputSummary}";
@@ -317,15 +446,48 @@ namespace NextDriverFinder.ViewModels
             }
         }
 
+        private void SelectAllActionableDrivers()
+        {
+            foreach (var d in Devices)
+            {
+                if (d.RecommendedDriver != null && d.Status != DeviceDriverStatus.UpToDate)
+                    d.IsSelectedForInstall = true;
+            }
+            OnPropertyChanged(nameof(PendingInstallCount));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void ClearDriverSelection()
+        {
+            foreach (var d in Devices)
+                d.IsSelectedForInstall = false;
+            OnPropertyChanged(nameof(PendingInstallCount));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
         private async Task InstallSelectedDriversAsync()
         {
             var selected = Devices.Where(d => d.IsSelectedForInstall && d.RecommendedDriver != null).ToList();
             if (selected.Count == 0) return;
 
+            await ExecuteBulkDriverInstallAsync(selected, "Confirm Bulk Driver Installation", $"Install {selected.Count} Drivers");
+        }
+
+        private async Task RetryFailedDriversAsync()
+        {
+            if (FailedDrivers.Count == 0) return;
+            var toRetry = FailedDrivers.Where(d => d.RecommendedDriver != null).ToList();
+            if (toRetry.Count == 0) return;
+
+            await ExecuteBulkDriverInstallAsync(toRetry, "Confirm Retry Failed Drivers", $"Retry {toRetry.Count} Failed Driver(s)");
+        }
+
+        private async Task ExecuteBulkDriverInstallAsync(List<DeviceInfo> targets, string dialogTitle, string confirmLabel)
+        {
             var sb = new StringBuilder();
-            sb.AppendLine($"Selected Drivers ({selected.Count}):");
+            sb.AppendLine($"Selected Drivers ({targets.Count}):");
             sb.AppendLine(new string('-', 55));
-            foreach (var d in selected)
+            foreach (var d in targets)
             {
                 sb.AppendLine($"• {d.Name}");
                 sb.AppendLine($"  HWID: {d.PrimaryHardwareId}");
@@ -333,10 +495,10 @@ namespace NextDriverFinder.ViewModels
             }
 
             var dlg = new ConfirmationDialog(
-                "Confirm Bulk Driver Installation",
+                dialogTitle,
                 "Each package will be individually extracted, verified with WinVerifyTrust/catalog checks, and installed via PnPUtil.",
                 sb.ToString(),
-                $"Install {selected.Count} Drivers");
+                confirmLabel);
 
             if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
             if (dlg.ShowDialog() != true) return;
@@ -345,21 +507,49 @@ namespace NextDriverFinder.ViewModels
             IsBusy = true;
             int succeeded = 0, failed = 0;
             bool anyReboot = false;
+            var newlyFailed = new List<DeviceInfo>();
+            var reportLines = new StringBuilder();
 
             try
             {
-                for (int i = 0; i < selected.Count; i++)
+                for (int i = 0; i < targets.Count; i++)
                 {
                     if (_installCts.IsCancellationRequested) break;
-                    var dev = selected[i];
-                    StatusMessage = $"Installing ({i + 1}/{selected.Count}): {dev.Name}...";
+                    var dev = targets[i];
+                    StatusMessage = $"Installing ({i + 1}/{targets.Count}): {dev.Name}...";
                     var rec = await _installService.PrepareAndInstallDriverAsync(dev, dev.RecommendedDriver, OsInfo, Settings.BlockUnsignedDrivers, _installCts.Token);
                     InstallationHistory.Insert(0, rec);
-                    if (rec.Success) succeeded++; else failed++;
+                    if (rec.Success)
+                    {
+                        succeeded++;
+                        dev.Status = DeviceDriverStatus.UpToDate;
+                        dev.IsSelectedForInstall = false;
+                        reportLines.AppendLine($"[OK] {dev.Name} (Exit {rec.ExitCode})");
+                    }
+                    else
+                    {
+                        failed++;
+                        newlyFailed.Add(dev);
+                        reportLines.AppendLine($"[FAILED] {dev.Name}: {rec.OutputSummary}");
+                    }
                     if (rec.RebootRequired) anyReboot = true;
                 }
 
-                StatusMessage = $"Bulk installation finished: {succeeded} succeeded, {failed} failed." + (anyReboot ? " Reboot required." : "");
+                FailedDrivers.Clear();
+                FailedDrivers.AddRange(newlyFailed);
+                OnPropertyChanged(nameof(FailedDriversCount));
+                OnPropertyChanged(nameof(HasFailedDrivers));
+
+                RaiseDashboardCounters();
+                DevicesView.Refresh();
+                string summary = $"Bulk installation finished: {succeeded} succeeded, {failed} failed." + (anyReboot ? " Reboot required." : "");
+                StatusMessage = summary;
+
+                MessageBox.Show(
+                    $"{summary}\n\n{reportLines}",
+                    "Bulk Installation Summary Report",
+                    MessageBoxButton.OK,
+                    failed > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
             }
             finally
             {
@@ -369,10 +559,90 @@ namespace NextDriverFinder.ViewModels
 
         private async Task LoadSoftwareAsync()
         {
-            var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
-            SoftwarePackages.Clear();
-            foreach (var p in list) SoftwarePackages.Add(p);
-            OnPropertyChanged(nameof(SoftwareCount));
+            if (IsBusy) return;
+            IsBusy = true;
+            StatusMessage = "Loading software catalog from index\\software.sqlite...";
+            try
+            {
+                var list = await _softwareService.DiscoverPackagesAsync(Settings.RepositoryRoot);
+                SoftwarePackages.Clear();
+                foreach (var p in list) SoftwarePackages.Add(p);
+                SoftwareView.Refresh();
+                OnPropertyChanged(nameof(SoftwareCount));
+                StatusMessage = $"Loaded {list.Count} software package(s) from index\\software.sqlite.";
+            }
+            catch (Exception ex)
+            {
+                LoggingService.Instance.Error("Software", "Failed to load software packages", ex);
+                StatusMessage = $"Software load error: {ex.Message}";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task RebuildSoftwareDbAsync()
+        {
+            IsBusy = true;
+            StatusMessage = "Rebuilding index\\software.sqlite from programs directory...";
+            try
+            {
+                var list = await _softwareService.RebuildDatabaseAsync(Settings.RepositoryRoot);
+                SoftwarePackages.Clear();
+                foreach (var p in list) SoftwarePackages.Add(p);
+                OnPropertyChanged(nameof(SoftwareCount));
+                StatusMessage = $"Rebuilt software.sqlite with {list.Count} program(s).";
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
+        private async Task AddSoftwareAsync()
+        {
+            var dlg = new AddSoftwareDialog(Settings.RepositoryRoot, _softwareService.IndexService);
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true || dlg.ResultPackage == null) return;
+
+            try
+            {
+                _softwareService.IndexService.AddOrUpdateProgram(Settings.RepositoryRoot, dlg.ResultPackage);
+                await LoadSoftwareAsync();
+                StatusMessage = $"Added '{dlg.ResultPackage.Name}' to index\\software.sqlite.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Add Program Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async Task EditSoftwareAsync()
+        {
+            if (SelectedSoftware == null) return;
+            var dlg = new AddSoftwareDialog(Settings.RepositoryRoot, _softwareService.IndexService, SelectedSoftware);
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true || dlg.ResultPackage == null) return;
+
+            try
+            {
+                _softwareService.IndexService.AddOrUpdateProgram(Settings.RepositoryRoot, dlg.ResultPackage);
+                await LoadSoftwareAsync();
+                StatusMessage = $"Updated '{dlg.ResultPackage.Name}' in index\\software.sqlite.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Edit Program Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private bool FilterSoftware(object obj)
+        {
+            if (!(obj is SoftwarePackage pkg)) return false;
+            if (ShowCompatibleSoftwareOnly && !pkg.IsCompatibleWithOs(OsInfo))
+                return false;
+            return true;
         }
 
         private async Task InstallSelectedSoftwareAsync()
@@ -464,9 +734,41 @@ namespace NextDriverFinder.ViewModels
             };
             Downloads.Insert(0, item);
             SelectedSection = "Download Manager";
+            await ExecuteDownloadAsync(item, resume: false);
+        }
 
-            await _downloadService.DownloadAsync(item, _ => OnPropertyChanged(nameof(Downloads)));
-            if (item.Status == DownloadStatus.Completed)
+        private void PauseDownload(DownloadItem item)
+        {
+            if (item == null || item.Status != DownloadStatus.Downloading) return;
+            item.PauseRequested = true;
+            item.CancellationSource?.Cancel();
+        }
+
+        private void CancelDownload(DownloadItem item)
+        {
+            if (item == null) return;
+            item.PauseRequested = false;
+            item.CancellationSource?.Cancel();
+        }
+
+        private async Task ResumeOrRetryDownloadAsync(DownloadItem item, bool resume)
+        {
+            if (item == null || item.Status == DownloadStatus.Downloading) return;
+            await ExecuteDownloadAsync(item, resume);
+        }
+
+        private async Task ExecuteDownloadAsync(DownloadItem item, bool resume)
+        {
+            item.PauseRequested = false;
+            item.CancellationSource = new CancellationTokenSource();
+            await _downloadService.DownloadAsync(item, null, resume, item.CancellationSource.Token);
+
+            if (item.Status == DownloadStatus.Cancelled && item.PauseRequested)
+            {
+                item.Status = DownloadStatus.Paused;
+                item.ErrorMessage = "Paused by user.";
+            }
+            else if (item.Status == DownloadStatus.Completed)
             {
                 var ingest = await _repoUpdateService.IngestDownloadedPackageAsync(item.DestinationPath, Settings, OsInfo);
                 StatusMessage = ingest.Summary;
@@ -475,13 +777,20 @@ namespace NextDriverFinder.ViewModels
 
         private async Task CreateBackupAsync()
         {
+            _backupCts?.Cancel();
+            _backupCts = new CancellationTokenSource();
             IsBusy = true;
             StatusMessage = "Creating driver backup...";
             try
             {
-                var info = await _backupService.CreateBackupAsync(Settings.BackupDirectory, OsInfo);
+                var info = await _backupService.CreateBackupAsync(Settings.BackupDirectory, OsInfo, _backupCts.Token);
                 RefreshBackups();
                 StatusMessage = $"Backup created: {info.BackupName} ({info.DriverCount} drivers).";
+            }
+            catch (OperationCanceledException)
+            {
+                RefreshBackups();
+                StatusMessage = "Driver backup aborted by user.";
             }
             catch (Exception ex)
             {
@@ -490,6 +799,36 @@ namespace NextDriverFinder.ViewModels
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        private void AbortBackup()
+        {
+            _backupCts?.Cancel();
+            StatusMessage = "Aborting driver backup...";
+        }
+
+        private void DeleteSelectedBackup()
+        {
+            if (SelectedBackup == null) return;
+            var dlg = new ConfirmationDialog(
+                "Confirm Delete Backup",
+                "Are you sure you want to permanently delete this driver backup?",
+                $"Backup: {SelectedBackup.BackupName}\nOS: {SelectedBackup.OsVersion}\nDrivers: {SelectedBackup.DriverCount}\nPath: {SelectedBackup.BackupPath}",
+                "Delete Backup");
+            if (Application.Current?.MainWindow != null) dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                var name = SelectedBackup.BackupName;
+                _backupService.DeleteBackup(SelectedBackup);
+                RefreshBackups();
+                StatusMessage = $"Deleted backup '{name}'.";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Delete backup failed: {ex.Message}";
             }
         }
 
@@ -508,7 +847,7 @@ namespace NextDriverFinder.ViewModels
             StatusMessage = $"Restoring drivers from {SelectedBackup.BackupName}...";
             try
             {
-                var rec = await _backupService.RestoreBackupAsync(SelectedBackup);
+                var rec = await _backupService.RestoreBackupAsync(SelectedBackup, OsInfo);
                 InstallationHistory.Insert(0, rec);
                 StatusMessage = rec.Success ? "Backup restore completed." : $"Restore error: {rec.OutputSummary}";
             }
@@ -525,6 +864,24 @@ namespace NextDriverFinder.ViewModels
             StatusMessage = "Settings saved.";
         }
 
+        private void BrowseFolder(string target)
+        {
+            using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dlg.Description = $"Select {target} Directory";
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+                switch (target)
+                {
+                    case "Repository": Settings.RepositoryRoot = dlg.SelectedPath; break;
+                    case "Backup": Settings.BackupDirectory = dlg.SelectedPath; break;
+                    case "Download": Settings.DownloadDirectory = dlg.SelectedPath; break;
+                    case "Quarantine": Settings.QuarantineDirectory = dlg.SelectedPath; break;
+                }
+                OnPropertyChanged(nameof(Settings));
+            }
+        }
+
         private void ExportDiagnostics()
         {
             string outPath = Path.Combine(LoggingService.Instance.LogDirectory, $"DiagnosticReport_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
@@ -537,6 +894,7 @@ namespace NextDriverFinder.ViewModels
         {
             _scanCts?.Cancel();
             _installCts?.Cancel();
+            _backupCts?.Cancel();
             StatusMessage = "Cancellation requested...";
         }
 

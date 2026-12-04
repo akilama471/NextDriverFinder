@@ -16,6 +16,7 @@ namespace NextDriverFinder.Services
         public async Task DownloadAsync(
             DownloadItem item,
             Action<DownloadItem> progressCallback,
+            bool resume = false,
             CancellationToken cancellationToken = default(CancellationToken))
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
@@ -31,6 +32,7 @@ namespace NextDriverFinder.Services
             string destDir = Path.GetDirectoryName(item.DestinationPath);
             if (!string.IsNullOrEmpty(destDir)) Directory.CreateDirectory(destDir);
             string tempPath = item.DestinationPath + ".part";
+            long existingBytes = (resume && File.Exists(tempPath)) ? new FileInfo(tempPath).Length : 0;
 
             try
             {
@@ -38,32 +40,51 @@ namespace NextDriverFinder.Services
                 progressCallback?.Invoke(item);
 
                 using (var req = new HttpRequestMessage(HttpMethod.Get, uri))
-                using (var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                 {
-                    resp.EnsureSuccessStatusCode();
-                    item.TotalBytes = resp.Content.Headers.ContentLength ?? 0;
+                    if (existingBytes > 0)
+                        req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existingBytes, null);
 
-                    using (var netStream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                    using (var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                     {
-                        var buffer = new byte[81920];
-                        var sw = Stopwatch.StartNew();
-                        long bytesInWindow = 0;
+                        resp.EnsureSuccessStatusCode();
+                        bool isPartial = resp.StatusCode == System.Net.HttpStatusCode.PartialContent;
+                        long contentLen = resp.Content.Headers.ContentLength ?? 0;
 
-                        int read;
-                        while ((read = await netStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                        if (isPartial && existingBytes > 0)
                         {
-                            await fs.WriteAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
-                            item.BytesReceived += read;
-                            bytesInWindow += read;
+                            item.BytesReceived = existingBytes;
+                            item.TotalBytes = existingBytes + contentLen;
+                        }
+                        else
+                        {
+                            existingBytes = 0;
+                            item.BytesReceived = 0;
+                            item.TotalBytes = contentLen;
+                        }
 
-                            if (sw.ElapsedMilliseconds >= 400)
+                        var fileMode = (isPartial && existingBytes > 0) ? FileMode.Append : FileMode.Create;
+                        using (var netStream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using (var fs = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None, 81920, true))
+                        {
+                            var buffer = new byte[81920];
+                            var sw = Stopwatch.StartNew();
+                            long bytesInWindow = 0;
+
+                            int read;
+                            while ((read = await netStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
                             {
-                                double mbPerSec = (bytesInWindow / (1024.0 * 1024.0)) / (sw.ElapsedMilliseconds / 1000.0);
-                                item.SpeedText = $"{mbPerSec:F2} MB/s";
-                                sw.Restart();
-                                bytesInWindow = 0;
-                                progressCallback?.Invoke(item);
+                                await fs.WriteAsync(buffer, 0, read, cancellationToken).ConfigureAwait(false);
+                                item.BytesReceived += read;
+                                bytesInWindow += read;
+
+                                if (sw.ElapsedMilliseconds >= 400)
+                                {
+                                    double mbPerSec = (bytesInWindow / (1024.0 * 1024.0)) / (sw.ElapsedMilliseconds / 1000.0);
+                                    item.SpeedText = $"{mbPerSec:F2} MB/s";
+                                    sw.Restart();
+                                    bytesInWindow = 0;
+                                    progressCallback?.Invoke(item);
+                                }
                             }
                         }
                     }
@@ -92,7 +113,10 @@ namespace NextDriverFinder.Services
             {
                 item.Status = DownloadStatus.Cancelled;
                 item.ErrorMessage = "Download cancelled.";
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                if (!item.PauseRequested)
+                {
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                }
             }
             catch (Exception ex)
             {

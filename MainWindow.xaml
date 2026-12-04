@@ -156,11 +156,12 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                            <TextBox Width="260" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
-                                     Background="{StaticResource BgCardBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            <TextBox Width="240" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="Search by device name, manufacturer, HWID, or INF"/>
-                            <ComboBox Width="170" Margin="10,0,0,0" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}"/>
-                            <ComboBox Width="210" Margin="10,0,0,0" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                            <ComboBox Width="160" Margin="10,0,0,0" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter}"/>
+                            <ComboBox Width="200" Margin="10,0,0,0" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                            <Button Content="Select Actionable" Style="{StaticResource SecondaryButtonStyle}" Margin="10,0,0,0" Command="{Binding SelectAllActionableDriversCommand}"/>
+                            <Button Content="Clear" Style="{StaticResource SecondaryButtonStyle}" Margin="6,0,0,0" Command="{Binding ClearDriverSelectionCommand}"/>
                         </StackPanel>
 
                         <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
@@ -172,6 +173,7 @@
                                 <DataGridTextColumn Header="Hardware ID" Binding="{Binding PrimaryHardwareId}" Width="200" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Installed Ver" Binding="{Binding InstalledDriverVersion}" Width="110" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Available Ver" Binding="{Binding AvailableDriverVersion}" Width="110" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Signature" Binding="{Binding SignatureStatusText}" Width="150" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="120" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -187,6 +189,10 @@
                                     <TextBlock Text="{Binding SelectedDevice.PrimaryHardwareId, StringFormat=HWID: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                                     <TextBlock Text="{Binding SelectedDevice.InstalledInfName, StringFormat=Installed INF: {0}}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding SelectedDevice.MatchExplanation, StringFormat=Match: {0}}" Foreground="{StaticResource AccentHoverBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="Candidate:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox Width="320" ItemsSource="{Binding SelectedDevice.CandidateDrivers}" SelectedItem="{Binding SelectedDevice.RecommendedDriver}" DisplayMemberPath="DisplayTitle"/>
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <Button Content="Install Recommended" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSingleDriverCommand}" Margin="0,0,0,8"/>
@@ -204,7 +210,13 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Matched Offline Drivers &amp; Alternatives (select checkboxes for bulk installation)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                        <DockPanel Margin="0,0,0,10">
+                            <TextBlock Text="Matched Offline Drivers &amp; Alternatives (select checkboxes for bulk installation)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Select All Actionable" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectAllActionableDriversCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Clear Selection" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ClearDriverSelectionCommand}"/>
+                            </StackPanel>
+                        </DockPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}" Style="{StaticResource DarkDataGridStyle}">
                             <DataGrid.Columns>
                                 <DataGridCheckBoxColumn Header="Install" Binding="{Binding IsSelectedForInstall, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
@@ -229,6 +241,8 @@
                                 <TextBlock Text="• Unsigned or tampered packages are blocked by default. Windows will never be restarted automatically." TextWrapping="Wrap" Margin="0,2"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button Content="Install Selected Drivers (Confirm)" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedDriversCommand}" Margin="0,0,10,0"/>
+                                    <Button Content="{Binding FailedDriversCount}" ContentStringFormat="Retry Failed ({0})" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RetryFailedDriversCommand}" Margin="0,0,10,0"/>
+                                    <Button Content="Select All Actionable" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectAllActionableDriversCommand}" Margin="0,0,10,0"/>
                                     <Button Content="Cancel Active Install" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CancelOperationCommand}"/>
                                 </StackPanel>
                             </StackPanel>
@@ -256,21 +270,29 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Margin="0,0,0,12">
-                            <TextBlock Text="Discovered Software Packages (Explicit consent required; none auto-selected)" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Software Catalog" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <CheckBox Content="Compatible OS Only" IsChecked="{Binding ShowCompatibleSoftwareOnly}" VerticalAlignment="Center"/>
+                            </StackPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Add Program" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AddSoftwareCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Edit Selected" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding EditSoftwareCommand}" Margin="0,0,8,0"/>
+                                <Button Content="Rebuild DB" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RebuildSoftwareDbCommand}" Margin="0,0,8,0"/>
                                 <Button Content="Refresh List" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ScanSoftwareCommand}" Margin="0,0,8,0"/>
                                 <Button Content="Install Selected Software" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding InstallSelectedSoftwareCommand}"/>
                             </StackPanel>
                         </DockPanel>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding SoftwarePackages}" Style="{StaticResource DarkDataGridStyle}">
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding SoftwareView}" SelectedItem="{Binding SelectedSoftware}" Style="{StaticResource DarkDataGridStyle}">
                             <DataGrid.Columns>
                                 <DataGridCheckBoxColumn Header="Sel" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="45"/>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="200" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="180" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="100" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="120" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Size" Binding="{Binding FileSizeDisplay}" Width="80" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Signature Status" Binding="{Binding SignatureDisplay}" Width="190" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="190" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="160" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="115" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="OS Compatibility" Binding="{Binding SupportedOsDisplay}" Width="150" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Installed" Binding="{Binding IsInstalled}" Width="75" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding FileSizeDisplay}" Width="75" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Signature Status" Binding="{Binding SignatureDisplay}" Width="180" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Args" Binding="{Binding ProposedArgs}" Width="*" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -319,6 +341,23 @@
                             <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="100" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120" IsReadOnly="True"/>
                             <DataGridTextColumn Header="SHA-256" Binding="{Binding ActualSha256}" Width="*" IsReadOnly="True"/>
+                            <DataGridTemplateColumn Header="Actions" Width="220">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Pause" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Content="Resume/Retry" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.ResumeDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Content="Cancel" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3"
+                                                    Command="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
@@ -336,7 +375,10 @@
                             <TextBlock Text="{Binding RepoHealth.IndexedDevicesCount, StringFormat=Indexed Hardware IDs: {0:N0}}" Margin="0,3"/>
                             <TextBlock Text="{Binding RepoHealth.IndexedDriversCount, StringFormat=Indexed Driver Packages: {0:N0}}" Margin="0,3"/>
                             <TextBlock Text="{Binding RepoHealth.StatusSummary, StringFormat=Status: {0}}" Foreground="{StaticResource SuccessBrush}" Margin="0,8,0,12"/>
-                            <Button Content="Refresh Repository Health" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding RefreshRepoCommand}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Refresh Repository Health" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding RefreshRepoCommand}" Margin="0,0,10,0"/>
+                                <Button Content="Import Downloaded Driver Package (.zip / .7z / .cab)" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding ImportDriverPackageCommand}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </TabItem>
@@ -350,14 +392,18 @@
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                             <Button Content="Create Full Driver Backup" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding CreateBackupCommand}" Margin="0,0,10,0"/>
-                            <Button Content="Restore Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RestoreBackupCommand}"/>
+                            <Button Content="Abort Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AbortBackupCommand}"
+                                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" Margin="0,0,10,0"/>
+                            <Button Content="Restore Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding RestoreBackupCommand}" Margin="0,0,10,0"/>
+                            <Button Content="Delete Selected Backup" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding DeleteBackupCommand}"/>
                         </StackPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" Style="{StaticResource DarkDataGridStyle}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Backup Name" Binding="{Binding BackupName}" Width="240" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm}" Width="150" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Drivers" Binding="{Binding DriverCount}" Width="90" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="OS" Binding="{Binding OsVersion}" Width="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Drivers" Binding="{Binding DriverCount}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="90" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="OS" Binding="{Binding OsVersion}" Width="220" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Path" Binding="{Binding BackupPath}" Width="*" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -408,25 +454,66 @@
 
                 <!-- 12. Settings -->
                 <TabItem Tag="Settings">
-                    <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                        <StackPanel MaxWidth="650" HorizontalAlignment="Left">
-                            <TextBlock Text="Application &amp; Repository Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <Border Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                            <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                                <TextBlock Text="Application &amp; Repository Settings" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
 
-                            <TextBlock Text="DriverPack Repository Root" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <TextBox Text="{Binding Settings.RepositoryRoot, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
-                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+                                <TextBlock Text="DriverPack Repository Root" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.RepositoryRoot, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Repository"/>
+                                </Grid>
 
-                            <TextBlock Text="Driver Backup Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <TextBox Text="{Binding Settings.BackupDirectory, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" Margin="0,4,0,12"
-                                     Background="{StaticResource BgPrimaryBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderBrush="{StaticResource BorderBrush}"/>
+                                <TextBlock Text="Driver Backup Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.BackupDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Backup"/>
+                                </Grid>
 
-                            <CheckBox Content="Block unsigned or catalog-mismatched drivers (Recommended)" IsChecked="{Binding Settings.BlockUnsignedDrivers}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                            <CheckBox Content="Require explicit user confirmation before any installation" IsChecked="{Binding Settings.RequireExplicitConsent}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                            <CheckBox Content="Enable online driver discovery (Microsoft Update Catalog &amp; OEM Portals)" IsChecked="{Binding Settings.EnableOnlineDiscovery}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,16"/>
+                                <TextBlock Text="Download Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.DownloadDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Download"/>
+                                </Grid>
 
-                            <Button Content="Save Settings" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}"/>
-                        </StackPanel>
-                    </Border>
+                                <TextBlock Text="Quarantine Directory" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <Grid Margin="0,4,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding Settings.QuarantineDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                            Command="{Binding BrowseFolderCommand}" CommandParameter="Quarantine"/>
+                                </Grid>
+
+                                <TextBlock Text="Allowed Software Installer Arguments (space-separated allowlist)" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBox Text="{Binding AllowedSoftwareArgsText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,14"/>
+
+                                <CheckBox Content="Block unsigned or catalog-mismatched drivers (Recommended)" IsChecked="{Binding Settings.BlockUnsignedDrivers}" Margin="0,4"/>
+                                <CheckBox Content="Require explicit user confirmation before any installation" IsChecked="{Binding Settings.RequireExplicitConsent}" Margin="0,4"/>
+                                <CheckBox Content="Enable online driver discovery (Microsoft Update Catalog &amp; OEM Portals)" IsChecked="{Binding Settings.EnableOnlineDiscovery}" Margin="0,4,0,16"/>
+
+                                <Button Content="Save Settings" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}"/>
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
                 </TabItem>
 
                 <!-- 13. About -->

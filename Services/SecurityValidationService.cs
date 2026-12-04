@@ -26,9 +26,24 @@ namespace NextDriverFinder.Services
                 };
             }
 
-            var result = VerifyAuthenticodeFile(filePath);
+            var result = VerifyAuthenticodeFile(filePath, checkRevocationOnline: true);
             result.Sha256 = ComputeSha256(filePath);
             return result;
+        }
+
+        public SecurityValidationResult ValidateExecutableQuick(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return new SecurityValidationResult
+                {
+                    Status = TrustStatus.Unknown,
+                    IsEligibleForInstall = false,
+                    Summary = "File not found."
+                };
+            }
+
+            return VerifyAuthenticodeFile(filePath, checkRevocationOnline: false);
         }
 
         public SecurityValidationResult ValidateDriverPackage(string extractedDriverDir, string infFileName, InfMetadata infMeta, OsEnvironmentInfo osInfo)
@@ -84,7 +99,7 @@ namespace NextDriverFinder.Services
             }
 
             // 1. Verify the .cat file's Authenticode signature
-            var catTrust = VerifyAuthenticodeFile(catPath);
+            var catTrust = VerifyAuthenticodeFile(catPath, checkRevocationOnline: true);
             result.Status = catTrust.Status;
             result.Publisher = catTrust.Publisher;
             result.Issuer = catTrust.Issuer;
@@ -128,7 +143,7 @@ namespace NextDriverFinder.Services
             return result;
         }
 
-        private SecurityValidationResult VerifyAuthenticodeFile(string filePath)
+        private SecurityValidationResult VerifyAuthenticodeFile(string filePath, bool checkRevocationOnline = true)
         {
             var result = new SecurityValidationResult();
 
@@ -150,11 +165,11 @@ namespace NextDriverFinder.Services
                 {
                     cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WINTRUST_DATA)),
                     dwUIChoice = NativeMethods.WTD_UI_NONE,
-                    fdwRevocationChecks = NativeMethods.WTD_REVOKE_WHOLECHAIN,
+                    fdwRevocationChecks = checkRevocationOnline ? NativeMethods.WTD_REVOKE_WHOLECHAIN : 0,
                     dwUnionChoice = NativeMethods.WTD_CHOICE_FILE,
                     pInfoStruct = pFileInfo,
                     dwStateAction = NativeMethods.WTD_STATEACTION_VERIFY,
-                    dwProvFlags = NativeMethods.WTD_SAFER_FLAG
+                    dwProvFlags = NativeMethods.WTD_SAFER_FLAG | (checkRevocationOnline ? 0u : 0x00001000u) // WTD_CACHE_ONLY_URL_RETRIEVAL
                 };
 
                 pTrustData = Marshal.AllocHGlobal(Marshal.SizeOf(trustData));
@@ -187,8 +202,13 @@ namespace NextDriverFinder.Services
 
         private static bool VerifyFileAgainstCatalog(string memberFilePath, string catalogFilePath)
         {
+            IntPtr hCatAdmin = IntPtr.Zero;
             try
             {
+                Guid subsystem = DriverActionVerifyGuid;
+                if (!NativeMethods.CryptCATAdminAcquireContext(out hCatAdmin, ref subsystem, 0))
+                    return false;
+
                 using (var fs = File.OpenRead(memberFilePath))
                 {
                     uint hashLen = 0;
@@ -199,15 +219,35 @@ namespace NextDriverFinder.Services
                     if (!NativeMethods.CryptCATAdminCalcHashFromFileHandle(fs.SafeFileHandle.DangerousGetHandle(), ref hashLen, hash, 0))
                         return false;
 
-                    string memberTag = BitConverter.ToString(hash).Replace("-", "");
+                    string targetCatName = Path.GetFileName(catalogFilePath);
+                    IntPtr hPrevCat = IntPtr.Zero;
+                    IntPtr hCatInfo = NativeMethods.CryptCATAdminEnumCatalogFromHash(hCatAdmin, hash, hashLen, 0, ref hPrevCat);
 
+                    // First check installed system catalogs if already registered
+                    while (hCatInfo != IntPtr.Zero)
+                    {
+                        var catInfo = new NativeMethods.CATALOG_INFO { cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.CATALOG_INFO)) };
+                        if (NativeMethods.CryptCATCatalogInfoFromContext(hCatInfo, ref catInfo, 0))
+                        {
+                            if (string.Equals(Path.GetFileName(catInfo.wszCatalogFile), targetCatName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                NativeMethods.CryptCATAdminReleaseCatalogContext(hCatAdmin, hCatInfo, 0);
+                                return true;
+                            }
+                        }
+                        hPrevCat = hCatInfo;
+                        hCatInfo = NativeMethods.CryptCATAdminEnumCatalogFromHash(hCatAdmin, hash, hashLen, 0, ref hPrevCat);
+                    }
+
+                    // Fallback for offline/uninstalled catalog: verify via WINTRUST_CHOICE_CATALOG with hash tag
+                    string memberTag = BitConverter.ToString(hash).Replace("-", "");
                     IntPtr pHash = Marshal.AllocHGlobal((int)hashLen);
                     IntPtr pCatInfo = IntPtr.Zero;
                     IntPtr pTrustData = IntPtr.Zero;
                     try
                     {
                         Marshal.Copy(hash, 0, pHash, (int)hashLen);
-                        var catInfo = new NativeMethods.WINTRUST_CATALOG_INFO
+                        var wtCatInfo = new NativeMethods.WINTRUST_CATALOG_INFO
                         {
                             cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WINTRUST_CATALOG_INFO)),
                             pcwszCatalogFilePath = catalogFilePath,
@@ -217,8 +257,8 @@ namespace NextDriverFinder.Services
                             cbCalculatedFileHash = hashLen
                         };
 
-                        pCatInfo = Marshal.AllocHGlobal(Marshal.SizeOf(catInfo));
-                        Marshal.StructureToPtr(catInfo, pCatInfo, false);
+                        pCatInfo = Marshal.AllocHGlobal(Marshal.SizeOf(wtCatInfo));
+                        Marshal.StructureToPtr(wtCatInfo, pCatInfo, false);
 
                         var trustData = new NativeMethods.WINTRUST_DATA
                         {
@@ -252,6 +292,11 @@ namespace NextDriverFinder.Services
             catch
             {
                 return false;
+            }
+            finally
+            {
+                if (hCatAdmin != IntPtr.Zero)
+                    NativeMethods.CryptCATAdminReleaseContext(hCatAdmin, 0);
             }
         }
 

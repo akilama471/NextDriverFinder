@@ -34,6 +34,11 @@ namespace NextDriverFinder.Infrastructure
                     ? null
                     : filterSubpath.Replace('\\', '/').Trim('/') + "/";
 
+                if (Path.GetExtension(archivePath).Equals(".cab", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ExtractCabSafe(archivePath, canonicalDest, cancellationToken);
+                }
+
                 int extractedCount = 0;
 
                 using (var archive = ArchiveFactory.Open(archivePath))
@@ -80,6 +85,25 @@ namespace NextDriverFinder.Infrastructure
                 LoggingService.Instance.Info("Archive", $"Extracted {extractedCount} files from '{Path.GetFileName(archivePath)}' (filter='{filterSubpath ?? "*"}').");
                 return extractedCount;
             }, cancellationToken);
+        }
+
+        private static int ExtractCabSafe(string cabPath, string canonicalDest, CancellationToken cancellationToken)
+        {
+            string expandExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "expand.exe");
+            var res = ProcessRunner.RunAsync(expandExe, $"\"{cabPath}\" -F:* \"{canonicalDest.TrimEnd(Path.DirectorySeparatorChar)}\"", 120000, cancellationToken).GetAwaiter().GetResult();
+            if (res.ExitCode != 0)
+                throw new InvalidOperationException($"CAB extraction failed (exit {res.ExitCode}): {res.StandardError}");
+
+            int count = 0;
+            foreach (var file in Directory.EnumerateFiles(canonicalDest, "*", SearchOption.AllDirectories))
+            {
+                string full = Path.GetFullPath(file);
+                if (!full.StartsWith(canonicalDest, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"CAB entry escaped destination directory: {file}");
+                count++;
+            }
+            LoggingService.Instance.Info("Archive", $"Extracted {count} files from CAB '{Path.GetFileName(cabPath)}'.");
+            return count;
         }
     }
 }
